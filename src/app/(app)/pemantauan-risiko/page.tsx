@@ -37,6 +37,7 @@ import {
 import { FileDropUpload } from "@/components/file-drop-upload";
 import { useYear } from "@/lib/year-context";
 import { getSafeDocumentHref } from "@/lib/safe-url";
+import { AiFormattedText } from "@/components/ai-formatted-text";
 import {
   assessRisk,
   compareResidualToTolerance,
@@ -126,6 +127,14 @@ export default function PemantauanRisikoPage() {
   const [meetingSearching, setMeetingSearching] = useState(false);
   const [importingMeetingId, setImportingMeetingId] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [pendingSubmit, setPendingSubmit] = useState(false);
+  const submitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const submitPending = useRef(false);
+
+  useEffect(() => () => {
+    if (submitTimer.current) clearTimeout(submitTimer.current);
+    notifications.hide("pemantauan-submit-undo");
+  }, []);
   const [actionModal, setActionModal] = useState<"return" | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [history, setHistory] = useState<any[]>([]);
@@ -365,17 +374,65 @@ export default function PemantauanRisikoPage() {
     return payload;
   };
 
-  const submit = async () => {
-    const saved = await saveDraft();
-    if (!saved) return;
+  const submit = () => {
+    if (!selected || submitPending.current) return;
+    const requestBody = {
+      ...payloadBody(),
+      monitoringId,
+      version: monitoringId == null ? undefined : version,
+      riskId: selected.riskId,
+      tahun,
+      triwulan: typeof triwulan === "number" ? triwulan : null,
+    };
+    submitPending.current = true;
+    setPendingSubmit(true);
+    setOpened(false);
+    notifications.show({
+      id: "pemantauan-submit-undo",
+      title: "Pengajuan dijadwalkan",
+      message: (
+        <Group justify="space-between" wrap="nowrap">
+          <Text size="sm">Pemantauan akan diajukan dalam 5 detik.</Text>
+          <Button size="compact-sm" variant="light" onClick={() => {
+            if (submitTimer.current) clearTimeout(submitTimer.current);
+            submitTimer.current = null;
+            submitPending.current = false;
+            setPendingSubmit(false);
+            setOpened(true);
+            notifications.hide("pemantauan-submit-undo");
+          }}>Batalkan</Button>
+        </Group>
+      ),
+      color: "blue",
+      autoClose: false,
+      withCloseButton: false,
+    });
+    submitTimer.current = setTimeout(async () => {
+      submitTimer.current = null;
+      notifications.hide("pemantauan-submit-undo");
+      setSaving(true);
     try {
-      await runAction(saved.id, "submit", undefined, saved.version);
+      const res = await fetch("/api/pemantauan-risiko/submit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const details = Array.isArray(result.details) ? ` ${result.details.join("; ")}` : "";
+        throw new Error((result.error ?? "Gagal mengajukan") + details);
+      }
       notifications.show({ title: "Diajukan", message: "Pemantauan diajukan ke Admin", color: "green" });
-      setOpened(false);
       await load();
     } catch (e: any) {
       notifications.show({ title: "Gagal", message: e?.message ?? "Gagal mengajukan", color: "red" });
+      setOpened(true);
+    } finally {
+      submitPending.current = false;
+      setPendingSubmit(false);
+      setSaving(false);
     }
+    }, 5000);
   };
 
   const finalize = async (
@@ -765,7 +822,7 @@ export default function PemantauanRisikoPage() {
                 } catch (cause) { notifications.show({ title: "Saran tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" }); }
                 finally { setReviewLoading(false); }
               }}>Lihat alternatif RTP dari AI</Button>
-              {rtpSuggestion && <Alert mt="sm" color="blue" title="Alternatif tindakan untuk ditinjau"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{rtpSuggestion}</Text></Alert>}
+              {rtpSuggestion && <Alert mt="sm" color="blue" title="Alternatif tindakan untuk ditinjau"><AiFormattedText text={rtpSuggestion} /></Alert>}
             </Card>
           )}
 
@@ -803,7 +860,7 @@ export default function PemantauanRisikoPage() {
           />
           {selected && canEdit && <Group align="center"><Button variant="light" loading={reviewLoading} onClick={() => void reviewEvidence()}>Telaah ulang target dan realisasi dengan AI</Button><Text size="xs" c="dimmed">Bukti yang diunggah ditelaah otomatis; keputusan tetap pada verifikator.</Text></Group>}
           {reviewLoading && <Alert color="blue" title="Menelaah bukti pendukung"><Group gap="xs"><Loader size="xs" /><Text size="sm">Membaca berkas dan membandingkannya dengan target serta realisasi...</Text></Group></Alert>}
-          {intelligenceReview && <Alert color="blue" title="Telaah awal AI"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{intelligenceReview}</Text></Alert>}
+          {intelligenceReview && <Alert color="blue" title="Telaah awal AI"><AiFormattedText text={intelligenceReview} /></Alert>}
 
           <Divider label="Bukti pendukung" labelPosition="left" />
           <Stack gap="sm">
@@ -960,7 +1017,7 @@ export default function PemantauanRisikoPage() {
               <Button variant="default" onClick={() => setOpened(false)}>Tutup</Button>
               {canEdit && (
                 <>
-                  <Button loading={saving} onClick={submit}>Ajukan</Button>
+                  <Button loading={saving} disabled={pendingSubmit} onClick={submit}>Ajukan</Button>
                 </>
               )}
             </Group>

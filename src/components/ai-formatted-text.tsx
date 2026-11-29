@@ -16,6 +16,9 @@ function cells(line: string) {
 
 export function AiFormattedText({ text }: { text: string }) {
   const lines = text
+    .replace(/\s+(?=\*\*[^*]+\*\*\s*(?:[-•]|\d+\.|$))/g, "\n")
+    .replace(/\s+(?=\*\*[^*]+\*\*\s+[A-Z])/g, "\n")
+    .replace(/\s+(?=(?:[-•]|\d+\.)\s+)/g, "\n")
     .replace(/(\*\*[^*]+\*\*)\s*(?=\|)/g, "$1\n")
     .replace(/\|\s*\|/g, "|\n|")
     .replace(/\|\s*(?=\*\*Catatan\*\*)/gi, "|\n")

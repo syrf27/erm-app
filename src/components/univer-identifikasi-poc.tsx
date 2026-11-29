@@ -9,6 +9,7 @@ import { IconAdjustments, IconArchive, IconChevronDown, IconChevronUp, IconDatab
 import { useGetIdentity } from "@refinedev/core";
 import { hasClientPermission, isAdminIdentity } from "@/lib/client-permissions";
 import { RegisterModeSwitcher } from "@/components/register-mode-switcher";
+import { AiFormattedText } from "@/components/ai-formatted-text";
 import { assistSelectOptions, findAssistReference, normalizeRiskAssistDraft } from "@/lib/risk-assist-draft";
 import { createUniver, LocaleType } from "@univerjs/presets";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
@@ -989,7 +990,7 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
           <Text size="sm" c="dimmed">Besaran risiko aktual: {matrixResult(referenceLists, findAssistReference(assistLikelihood, referenceLists.levelKemungkinan)?.id, findAssistReference(assistImpact, referenceLists.levelDampak)?.id).besaran || "belum dapat dihitung"} · dihitung dari matriks BPS setelah kedua level dipilih.</Text>
           <Textarea label="Pengendalian yang pernah dilakukan" minRows={2} value={assistControl} onChange={(event) => setAssistControl(event.currentTarget.value)} />
           <Select label="Efektivitas Pengendalian" clearable data={[{ value: "efektif", label: "Efektif" }, { value: "cukup_efektif", label: "Cukup Efektif" }, { value: "kurang_efektif", label: "Kurang Efektif" }, { value: "tidak_efektif", label: "Tidak Efektif" }]} value={assistEffectiveness} onChange={setAssistEffectiveness} />
-          {(assistSuggestion.alasan || assistSuggestion.catatan) && <Alert color="gray" title="Alasan dan batasan saran"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{[assistSuggestion.alasan, assistSuggestion.catatan].filter(Boolean).join("\n")}</Text></Alert>}
+          {(assistSuggestion.alasan || assistSuggestion.catatan) && <Alert color="gray" title="Alasan dan batasan saran"><AiFormattedText text={[assistSuggestion.alasan, assistSuggestion.catatan].filter(Boolean).join("\n")} /></Alert>}
           <Group justify="flex-end"><Button variant="light" color="violet" onClick={applySuggestion}>Terapkan ke Baris Baru</Button><Button color="green" loading={assistWorkflowLoading} onClick={createThroughEvaluation}>Simpan sampai Evaluasi</Button></Group>
         </>}
       </Stack>

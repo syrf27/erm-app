@@ -19,6 +19,7 @@ import {
   Center,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
+import { AiFormattedText } from "@/components/ai-formatted-text";
 import { useYear } from "@/lib/year-context";
 import { useRouter } from "next/navigation";
 import { assessRisk } from "@/lib/risk-assessment";
@@ -525,7 +526,7 @@ export function RiskWizard({
 
             <Card withBorder padding="md" radius="md">
               <Group justify="space-between" mb="xs"><Title order={6}>B. Detail Risiko — Apa risikonya?</Title><Button size="xs" variant="light" loading={aiLoading} onClick={handleAiAssist}>Bantu identifikasi & penilaian dengan AI</Button></Group>
-              {aiRationale && <Text size="xs" c="dimmed" mb="sm" style={{ whiteSpace: "pre-wrap" }}>Alasan saran AI (draf, periksa dengan evidence dan kriteria BPS): {aiRationale}</Text>}
+              {aiRationale && <Card withBorder padding="sm" mb="sm"><Text size="xs" c="dimmed" mb="xs">Alasan saran AI (draf, periksa dengan evidence dan kriteria BPS):</Text><AiFormattedText text={aiRationale} /></Card>}
               <Textarea label="Risiko *" placeholder="Contoh: Data survei terlambat dikumpulkan sehingga laporan terlambat" minRows={2} value={risiko} onChange={(e) => setRisiko(e.currentTarget.value)} />
               <Grid mt="xs">
                 <Grid.Col span={{ base: 12, md: 6 }}>
@@ -595,7 +596,7 @@ export function RiskWizard({
           {responRisiko === "mengurangi" ? (
             <Card withBorder padding="md" radius="md" mt="md">
               <Group justify="space-between" mb="xs"><Title order={6}>Rencana Tindak Penanganan (RTP) <Text component="span" size="sm" fw={400} c="dimmed">— opsional</Text></Title><Button size="xs" variant="light" loading={aiLoading} onClick={handleAiRtp}>Saran RTP dari AI</Button></Group>
-              {aiRtp && <Text size="xs" c="dimmed" mb="sm" style={{ whiteSpace: "pre-wrap" }}>{aiRtp}</Text>}
+              {aiRtp && <Card withBorder padding="sm" mb="sm"><AiFormattedText text={aiRtp} /></Card>}
               <Textarea label="Rencana Penanganan" placeholder="Tuliskan tindak penanganan" minRows={2} value={rencanaTidakPenanganan} onChange={(e) => setRencanaTidakPenanganan(e.currentTarget.value)} />
               <Grid mt="xs">
                 <Grid.Col span={{ base: 12, md: 6 }}>
