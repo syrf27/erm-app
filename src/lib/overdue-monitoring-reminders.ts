@@ -1,0 +1,217 @@
+import { prisma } from "@/lib/prisma";
+
+const MONTHS: Record<string, number> = {
+  januari: 1,
+  februari: 2,
+  maret: 3,
+  april: 4,
+  mei: 5,
+  juni: 6,
+  juli: 7,
+  agustus: 8,
+  september: 9,
+  oktober: 10,
+  november: 11,
+  desember: 12,
+};
+
+type DateParts = { year: number; month: number; day: number };
+
+export type OverdueReminderCandidate = {
+  planId: number;
+  riskId: number;
+  risk: string;
+  targetWaktu: string;
+  dueDate: string;
+  daysOverdue: number;
+  recipientIds: number[];
+};
+
+function daysInMonth(year: number, month: number) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+function validDate(parts: DateParts | null): DateParts | null {
+  if (!parts || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > daysInMonth(parts.year, parts.month)) return null;
+  return parts;
+}
+
+export function parseRtpTargetDate(value: string | null | undefined): DateParts | null {
+  const text = value?.trim().toLowerCase();
+  if (!text) return null;
+
+  const iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(text);
+  if (iso) return validDate({ year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) });
+
+  const local = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(text);
+  if (local) return validDate({ year: Number(local[3]), month: Number(local[2]), day: Number(local[1]) });
+
+  const monthYear = /^([a-z]+)\s+(\d{4})$/.exec(text);
+  if (monthYear && MONTHS[monthYear[1]]) {
+    const month = MONTHS[monthYear[1]];
+    const year = Number(monthYear[2]);
+    return { year, month, day: daysInMonth(year, month) };
+  }
+
+  const quarter = /^(?:tw|triwulan)\s*([1-4]|i{1,3}|iv)\s+(\d{4})$/.exec(text);
+  if (quarter) {
+    const quarterValue = ({ i: 1, ii: 2, iii: 3, iv: 4 } as Record<string, number>)[quarter[1]] ?? Number(quarter[1]);
+    const month = quarterValue * 3;
+    const year = Number(quarter[2]);
+    return { year, month, day: daysInMonth(year, month) };
+  }
+
+  if (/^\d{4}$/.test(text)) return { year: Number(text), month: 12, day: 31 };
+  return null;
+}
+
+function dateKey(parts: DateParts) {
+  return parts.year * 10_000 + parts.month * 100 + parts.day;
+}
+
+function asUtcDay(parts: DateParts) {
+  return Date.UTC(parts.year, parts.month - 1, parts.day);
+}
+
+export function jakartaDateParts(now = new Date()): DateParts {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return { year: Number(value.year), month: Number(value.month), day: Number(value.day) };
+}
+
+export function isMonitoringHandled(input: {
+  planRealisasiOutput?: string | null;
+  planRealisasiWaktu?: string | null;
+  monitoring?: { status: string; realisasiOutput: string | null; realisasiWaktu: string | null } | null;
+}) {
+  if (input.planRealisasiOutput?.trim() || input.planRealisasiWaktu?.trim()) return true;
+  const monitoring = input.monitoring;
+  if (!monitoring || monitoring.status === "SUPERSEDED") return false;
+  return monitoring.status === "FINAL" || Boolean(monitoring.realisasiOutput?.trim() || monitoring.realisasiWaktu?.trim());
+}
+
+export async function findOverdueReminderCandidates(now = new Date()): Promise<{ candidates: OverdueReminderCandidate[]; skippedInvalidDates: number }> {
+  const today = jakartaDateParts(now);
+  const plans = await prisma.rencanaPenanganan.findMany({
+    where: {
+      targetWaktu: { not: null },
+      identifikasiRisiko: { archivedAt: null, statusSiklus: "ACTIVE" },
+    },
+    select: {
+      id: true,
+      targetWaktu: true,
+      penanggungJawab: true,
+      realisasiOutput: true,
+      realisasiWaktu: true,
+      identifikasiRisiko: {
+        select: {
+          id: true,
+          risiko: true,
+          team: { select: { users: { select: { userId: true } } } },
+          pemantauans: {
+            where: { status: { not: "SUPERSEDED" } },
+            orderBy: [{ tahun: "desc" }, { triwulan: "desc" }, { revision: "desc" }],
+            take: 1,
+            select: { status: true, realisasiOutput: true, realisasiWaktu: true, createdBy: true, submittedBy: true },
+          },
+        },
+      },
+    },
+    take: 2000,
+  });
+
+  const responsibleIdentities = Array.from(new Set(plans.flatMap((plan) => [
+    plan.penanggungJawab,
+    plan.identifikasiRisiko.pemantauans[0]?.createdBy,
+    plan.identifikasiRisiko.pemantauans[0]?.submittedBy,
+  ]).filter((value): value is string => Boolean(value?.trim()))));
+  const recipientUsers = await prisma.user.findMany({
+    where: {
+      OR: [
+        { role: { name: { equals: "Admin", mode: "insensitive" } } },
+        ...(responsibleIdentities.length ? [
+          { email: { in: responsibleIdentities } },
+          { name: { in: responsibleIdentities } },
+        ] : []),
+      ],
+    },
+    select: { id: true, email: true, name: true, role: { select: { name: true } } },
+  });
+  const adminIds = recipientUsers.filter((user) => user.role.name.trim().toLowerCase() === "admin").map((user) => user.id);
+
+  let skippedInvalidDates = 0;
+  const candidates = plans.flatMap((plan): OverdueReminderCandidate[] => {
+    const due = parseRtpTargetDate(plan.targetWaktu);
+    if (!due) {
+      skippedInvalidDates += 1;
+      return [];
+    }
+    if (dateKey(due) >= dateKey(today)) return [];
+    if (isMonitoringHandled({
+      planRealisasiOutput: plan.realisasiOutput,
+      planRealisasiWaktu: plan.realisasiWaktu,
+      monitoring: plan.identifikasiRisiko.pemantauans[0] ?? null,
+    })) return [];
+
+    const identities = [
+      plan.penanggungJawab,
+      plan.identifikasiRisiko.pemantauans[0]?.createdBy,
+      plan.identifikasiRisiko.pemantauans[0]?.submittedBy,
+    ].filter((value): value is string => Boolean(value?.trim())).map((value) => value.trim().toLowerCase());
+    const directRecipientIds = recipientUsers
+      .filter((user) => identities.includes(user.email.trim().toLowerCase()) || identities.includes(user.name.trim().toLowerCase()))
+      .map((user) => user.id);
+    const recipientIds = Array.from(new Set([
+      ...plan.identifikasiRisiko.team?.users.map((membership) => membership.userId) ?? [],
+      ...directRecipientIds,
+      ...adminIds,
+    ]));
+    if (!recipientIds.length) return [];
+
+    return [{
+      planId: plan.id,
+      riskId: plan.identifikasiRisiko.id,
+      risk: plan.identifikasiRisiko.risiko,
+      targetWaktu: plan.targetWaktu!,
+      dueDate: `${due.year}-${String(due.month).padStart(2, "0")}-${String(due.day).padStart(2, "0")}`,
+      daysOverdue: Math.floor((asUtcDay(today) - asUtcDay(due)) / 86_400_000),
+      recipientIds,
+    }];
+  });
+
+  return { candidates, skippedInvalidDates };
+}
+
+export async function runOverdueMonitoringReminderJob(options: { now?: Date; dryRun?: boolean } = {}) {
+  const now = options.now ?? new Date();
+  const today = jakartaDateParts(now);
+  const dayBucket = `${today.year}${String(today.month).padStart(2, "0")}${String(today.day).padStart(2, "0")}`;
+  const { candidates, skippedInvalidDates } = await findOverdueReminderCandidates(now);
+  const notifications = candidates.flatMap((candidate) => candidate.recipientIds.map((userId) => ({
+    userId,
+    title: "RTP melewati target waktu",
+    body: `Rencana penanganan risiko “${candidate.risk}” telah melewati target ${candidate.targetWaktu} (${candidate.daysOverdue} hari) dan belum memiliki realisasi pemantauan.`,
+    url: "/pemantauan-risiko",
+    dedupeKey: `overdue-rtp:${candidate.planId}:${userId}:${dayBucket}`,
+  })));
+
+  let notificationsCreated = 0;
+  if (!options.dryRun && notifications.length) {
+    const result = await prisma.notification.createMany({ data: notifications, skipDuplicates: true });
+    notificationsCreated = result.count;
+  }
+
+  return {
+    checkedAt: now.toISOString(),
+    overduePlans: candidates.length,
+    notificationAttempts: notifications.length,
+    notificationsCreated,
+    skippedInvalidDates,
+    dryRun: Boolean(options.dryRun),
+  };
+}

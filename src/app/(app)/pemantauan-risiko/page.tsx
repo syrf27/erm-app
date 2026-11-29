@@ -1006,10 +1006,10 @@ export default function PemantauanRisikoPage() {
             <Stack gap="sm">
               <Stack gap={2}>
                 <Text fw={700}>Kembalikan pengajuan untuk diperbaiki</Text>
-                <Text size="sm" c="dimmed">Catatan ini akan dilihat pengguna saat membuka kembali pemantauan.</Text>
+                <Text size="sm" c="dimmed">Catatan ini akan dilihat pengirim saat membuka kembali pemantauan.</Text>
               </Stack>
               <Textarea
-                label="Catatan untuk pengguna *"
+                label="Catatan untuk pengirim *"
                 placeholder="Jelaskan bagian yang perlu diperbaiki"
                 minRows={4}
                 autosize
@@ -1020,7 +1020,7 @@ export default function PemantauanRisikoPage() {
               />
               <Group justify="flex-end">
                 <Button variant="default" disabled={actionSubmitting} onClick={() => { setActionModal(null); setActionReason(""); }}>Batal</Button>
-                <Button color="orange" variant="light" loading={actionSubmitting} onClick={submitActionModal}>Kembalikan ke pengguna</Button>
+                <Button color="orange" variant="light" loading={actionSubmitting} onClick={submitActionModal}>Kembalikan ke pengirim</Button>
               </Group>
             </Stack>
           </Card>}
