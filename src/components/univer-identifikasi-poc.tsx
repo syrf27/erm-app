@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActionIcon, Alert, Badge, Box, Button, FileButton, Group, Loader, Menu, Modal, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Box, Button, FileButton, Group, Grid, Loader, Menu, Modal, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput, Tooltip } from "@mantine/core";
 import { useList } from "@refinedev/core";
 import { notifications } from "@mantine/notifications";
 import { useYear } from "@/lib/year-context";
@@ -9,6 +9,7 @@ import { IconAdjustments, IconArchive, IconChevronDown, IconChevronUp, IconDatab
 import { useGetIdentity } from "@refinedev/core";
 import { hasClientPermission, isAdminIdentity } from "@/lib/client-permissions";
 import { RegisterModeSwitcher } from "@/components/register-mode-switcher";
+import { findAssistReference, normalizeRiskAssistDraft } from "@/lib/risk-assist-draft";
 import { createUniver, LocaleType } from "@univerjs/presets";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
 import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
@@ -177,7 +178,7 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
   const [assistImpact, setAssistImpact] = useState("");
   const [assistControl, setAssistControl] = useState("");
   const [assistEffectiveness, setAssistEffectiveness] = useState<string | null>(null);
-  const [assistResponse, setAssistResponse] = useState("mengurangi");
+  const [assistResponse, setAssistResponse] = useState("");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveItem, setArchiveItem] = useState<any>(null);
   const [archiveAction, setArchiveAction] = useState("archive");
@@ -406,24 +407,56 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     if (!assistDescription.trim()) return;
     setAssistLoading(true);
     try {
-      const lists = { sasaran: referenceLists.sasaran, kegiatan: referenceLists.kegiatan, prosesBisnis: referenceLists.prosesBisnis, jenisRisiko: referenceLists.jenisRisiko, sumberRisiko: referenceLists.sumberRisiko, kategori: referenceLists.kategoriRisiko, areaDampak: referenceLists.areaDampak };
+      const lists = { sasaran: referenceLists.sasaran, kegiatan: referenceLists.kegiatan, prosesBisnis: referenceLists.prosesBisnis, jenisRisiko: referenceLists.jenisRisiko, sumberRisiko: referenceLists.sumberRisiko, kategori: referenceLists.kategoriRisiko, areaDampak: referenceLists.areaDampak, levelKemungkinan: referenceLists.levelKemungkinan, levelDampak: referenceLists.levelDampak, unitKerja: referenceLists.unitKerja };
       const response = await fetch("/api/ai/risk-assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description: assistDescription, lists }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Gagal membuat saran");
-      setAssistSuggestion(result.suggestion);
-      setAssistLikelihood(result.suggestion?.levelKemungkinan ?? "");
-      setAssistImpact(result.suggestion?.levelDampak ?? "");
-      setAssistResponse(result.suggestion?.responRisiko ?? "mengurangi");
+      const draft = normalizeRiskAssistDraft(result.suggestion ?? {}, lists, assistDescription);
+      setAssistSuggestion(draft);
+      setAssistLikelihood(draft.levelKemungkinan);
+      setAssistImpact(draft.levelDampak);
+      setAssistResponse(draft.responRisiko);
     } catch (error: any) { notifications.show({ title: "Asisten AI", message: error.message, color: "red" }); }
     finally { setAssistLoading(false); }
+  };
+
+  const updateAssistContext = (field: "sasaran" | "kegiatan" | "prosesBisnis", value: string | null) => {
+    if (!assistSuggestion) return;
+    const changed = { ...assistSuggestion, [field]: value ?? "" };
+    if (field === "sasaran") { changed.kegiatan = ""; changed.prosesBisnis = ""; }
+    if (field === "kegiatan") changed.prosesBisnis = "";
+    setAssistSuggestion(normalizeRiskAssistDraft(changed, {
+      sasaran: referenceLists.sasaran, kegiatan: referenceLists.kegiatan, prosesBisnis: referenceLists.prosesBisnis,
+      jenisRisiko: referenceLists.jenisRisiko, sumberRisiko: referenceLists.sumberRisiko,
+      kategori: referenceLists.kategoriRisiko, areaDampak: referenceLists.areaDampak,
+      levelKemungkinan: referenceLists.levelKemungkinan, levelDampak: referenceLists.levelDampak,
+      unitKerja: referenceLists.unitKerja,
+    }, ""));
   };
 
   const applySuggestion = () => {
     const sheet = sheetRef.current;
     if (!sheet || !assistSuggestion) return;
-    const resolve = (value: unknown, list: any[]) => { const raw = String(value ?? "").trim(); return list.find((item) => item.id === Number(raw) || item.nama === raw)?.nama ?? raw; };
+    const resolve = (value: unknown, list: any[]) => findAssistReference(value, list)?.nama ?? "";
     addRow();
-    const values = ["", resolve(assistSuggestion.sasaran, referenceLists.sasaran), resolve(assistSuggestion.kegiatan, referenceLists.kegiatan), resolve(assistSuggestion.prosesBisnis, referenceLists.prosesBisnis), assistSuggestion.risiko ?? "", resolve(assistSuggestion.jenisRisiko, referenceLists.jenisRisiko), resolve(assistSuggestion.sumberRisiko, referenceLists.sumberRisiko), resolve(assistSuggestion.kategori, referenceLists.kategoriRisiko), resolve(assistSuggestion.areaDampak, referenceLists.areaDampak), assistSuggestion.penyebab ?? "", assistSuggestion.dampak ?? "", String(tahunDari), ...Array(headers.length - 12).fill("")];
+    const values = Array<string>(headers.length).fill("");
+    values[0] = resolve(assistSuggestion.unitKerja, referenceLists.unitKerja);
+    values[1] = resolve(assistSuggestion.sasaran, referenceLists.sasaran);
+    values[2] = resolve(assistSuggestion.kegiatan, referenceLists.kegiatan);
+    values[3] = resolve(assistSuggestion.prosesBisnis, referenceLists.prosesBisnis);
+    values[4] = assistSuggestion.risiko ?? "";
+    values[5] = resolve(assistSuggestion.jenisRisiko, referenceLists.jenisRisiko);
+    values[6] = resolve(assistSuggestion.sumberRisiko, referenceLists.sumberRisiko);
+    values[7] = resolve(assistSuggestion.kategori, referenceLists.kategoriRisiko);
+    values[8] = resolve(assistSuggestion.areaDampak, referenceLists.areaDampak);
+    values[9] = assistSuggestion.penyebab ?? "";
+    values[10] = assistSuggestion.dampak ?? "";
+    values[11] = String(tahunDari);
+    values[12] = resolve(assistLikelihood, referenceLists.levelKemungkinan);
+    values[13] = resolve(assistImpact, referenceLists.levelDampak);
+    values[16] = assistControl.trim();
+    values[17] = ({ efektif: "Efektif", cukup_efektif: "Cukup Efektif", kurang_efektif: "Kurang Efektif", tidak_efektif: "Tidak Efektif" } as Record<string, string>)[assistEffectiveness ?? ""] ?? "";
+    values[23] = ({ menerima: "Menerima Risiko", menghindari: "Menghindari Risiko", mengurangi: "Mengurangi Risiko", mentransfer: "Mengalihkan Risiko" } as Record<string, string>)[assistResponse] ?? "";
     sheet.getRange(`A2:${lastColumn}2`).setValues([values]);
     sheet.autoResizeRows(1, 1);
     setAssistOpen(false);
@@ -442,7 +475,7 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     const area = resolve(assistSuggestion.areaDampak, referenceLists.areaDampak);
     const kemungkinan = resolve(assistLikelihood, (levelKemungkinan.result?.data ?? []) as any[]);
     const dampak = resolve(assistImpact, (levelDampak.result?.data ?? []) as any[]);
-    if (!assistSuggestion.risiko || !jenis || !sumber || !kategori || !area || !kemungkinan || !dampak) { notifications.show({ title: "Saran belum lengkap", message: "Periksa klasifikasi dan level risiko.", color: "orange" }); return; }
+    if (!assistSuggestion.risiko || !jenis || !sumber || !kategori || !area || !kemungkinan || !dampak || !assistResponse) { notifications.show({ title: "Saran belum lengkap", message: "Periksa klasifikasi, level, dan respons risiko.", color: "orange" }); return; }
     setAssistWorkflowLoading(true);
     try {
       const post = async (path: string, body: unknown) => { const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); const result = await response.json().catch(() => ({})); if (!response.ok) throw new Error(result.error || `Gagal menyimpan ${path}`); return result; };
@@ -912,7 +945,51 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     </Modal>
     {view === "archived" && <Stack><TextInput placeholder="Cari risiko arsip..." value={search} onChange={(event) => setSearch(event.currentTarget.value)} /><Table striped withTableBorder><Table.Thead><Table.Tr><Table.Th>ID</Table.Th><Table.Th>Risiko</Table.Th><Table.Th>Tahun</Table.Th><Table.Th>Alasan</Table.Th><Table.Th>Aksi</Table.Th></Table.Tr></Table.Thead><Table.Tbody>{(archived.result?.data ?? []).filter((item: any) => String(item.risiko).toLowerCase().includes(search.toLowerCase())).map((item: any) => <Table.Tr key={item.id}><Table.Td>{item.id}</Table.Td><Table.Td>{item.risiko}</Table.Td><Table.Td>{item.tahun}</Table.Td><Table.Td>{item.archiveReason || "-"}</Table.Td><Table.Td><Group gap="xs"><Button size="xs" variant="light" onClick={() => void openArchive(item.id, "restore")}>Pulihkan</Button>{isAdmin && <Button size="xs" color="red" variant="light" onClick={() => void openArchive(item.id, "permanent-delete")}>Hapus Permanen</Button>}</Group></Table.Td></Table.Tr>)}</Table.Tbody></Table></Stack>}
     <Modal opened={bankOpen} onClose={() => setBankOpen(false)} title="Cari dari Bank Risiko" size="xl"><Stack><Group><TextInput value={bankQuery} onChange={(event) => setBankQuery(event.currentTarget.value)} onKeyDown={(event) => { if (event.key === "Enter") void searchBank(); }} placeholder="Ketik kata kunci risiko..." style={{ flex: 1 }} /><Button loading={bankLoading} onClick={searchBank}>Cari</Button></Group>{bankMethod && <Text size="sm">Metode pencarian: {bankMethod === "semantic" ? "Semantik" : "Teks"}</Text>}{bankResults.map((risk) => <Group key={risk.id} justify="space-between" align="start" p="xs" style={{ borderBottom: "1px solid var(--mantine-color-default-border)" }}><Box style={{ flex: 1 }}><Text size="sm">{risk.risiko}</Text><Badge size="xs">{risk.kategori_risiko_nama}</Badge></Box><Button size="xs" onClick={() => void importBankRisk(risk)}>Tambahkan</Button></Group>)}</Stack></Modal>
-    <Modal opened={assistOpen} onClose={() => setAssistOpen(false)} title="Bantu Isi dengan AI" size="lg"><Stack><Textarea label="Ceritakan kondisi atau risiko" minRows={4} value={assistDescription} onChange={(event) => setAssistDescription(event.currentTarget.value)} /><Button loading={assistLoading} onClick={suggestRisk}>Buat Saran</Button>{assistSuggestion && <><Text fw={600}>{assistSuggestion.risiko}</Text><Text size="sm">Penyebab: {assistSuggestion.penyebab || "-"}</Text><Text size="sm">Dampak: {assistSuggestion.dampak || "-"}</Text><Button color="violet" onClick={applySuggestion}>Terapkan ke Baris Baru</Button><Select label="Level Kemungkinan Aktual" data={(levelKemungkinan.result?.data ?? []).map((item: any) => item.nama)} value={assistLikelihood} onChange={(value) => setAssistLikelihood(value || "")} /><Select label="Level Dampak Aktual" data={(levelDampak.result?.data ?? []).map((item: any) => item.nama)} value={assistImpact} onChange={(value) => setAssistImpact(value || "")} /><Textarea label="Pengendalian yang pernah dilakukan" value={assistControl} onChange={(event) => setAssistControl(event.currentTarget.value)} /><Select label="Efektivitas Pengendalian" clearable data={[{ value: "efektif", label: "Efektif" }, { value: "cukup_efektif", label: "Cukup Efektif" }, { value: "kurang_efektif", label: "Kurang Efektif" }, { value: "tidak_efektif", label: "Tidak Efektif" }]} value={assistEffectiveness} onChange={setAssistEffectiveness} /><Select label="Respons Risiko" data={[{ value: "mengurangi", label: "Mengurangi" }, { value: "menerima", label: "Menerima" }, { value: "menghindari", label: "Menghindari" }, { value: "mentransfer", label: "Mentransfer" }]} value={assistResponse} onChange={(value) => setAssistResponse(value || "mengurangi")} /><Button color="green" loading={assistWorkflowLoading} onClick={createThroughEvaluation}>Simpan sampai Evaluasi</Button></>}</Stack></Modal>
+    <Modal opened={assistOpen} onClose={() => setAssistOpen(false)} title="Bantu Isi dengan AI" size="xl">
+      <Stack gap="md">
+        <Textarea
+          label="Ceritakan kondisi atau risiko"
+          description="Sebutkan sasaran, kegiatan/proses, penyebab, dampak, frekuensi, serta respons yang diinginkan bila diketahui."
+          placeholder="Contoh: Dalam Analisis Kebutuhan Pelatihan, perumusan masalah dapat dipengaruhi persepsi individu. Kejadian ini jarang terjadi; kami mempertimbangkan menerima risikonya."
+          minRows={8} maxRows={14} autosize
+          value={assistDescription}
+          onChange={(event) => { setAssistDescription(event.currentTarget.value); setAssistSuggestion(null); }}
+        />
+        <Group justify="flex-end"><Button loading={assistLoading} disabled={!assistDescription.trim()} onClick={suggestRisk}>Buat Saran</Button></Group>
+        {assistSuggestion && <>
+          <Alert color="blue" title="Draf untuk diperiksa">AI hanya mengisi pilihan yang cocok dengan referensi. Kolom tanpa dasar yang cukup tetap kosong. Periksa level menurut kriteria BPS sebelum menyimpan.</Alert>
+          <Textarea label="Pernyataan risiko" minRows={2} autosize value={assistSuggestion.risiko ?? ""} onChange={(event) => setAssistSuggestion({ ...assistSuggestion, risiko: event.currentTarget.value })} />
+          <Grid>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Textarea label="Penyebab" minRows={2} autosize value={assistSuggestion.penyebab ?? ""} onChange={(event) => setAssistSuggestion({ ...assistSuggestion, penyebab: event.currentTarget.value })} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Textarea label="Dampak" minRows={2} autosize value={assistSuggestion.dampak ?? ""} onChange={(event) => setAssistSuggestion({ ...assistSuggestion, dampak: event.currentTarget.value })} /></Grid.Col>
+          </Grid>
+          <Text fw={600} size="sm">Konteks</Text>
+          <Grid>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Sasaran" searchable clearable data={referenceLists.sasaran.map((item) => item.nama)} value={assistSuggestion.sasaran || null} onChange={(value) => updateAssistContext("sasaran", value)} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Kegiatan" searchable clearable data={referenceLists.kegiatan.filter((item) => !assistSuggestion.sasaran || !item.sasaranId || item.sasaranId === findAssistReference(assistSuggestion.sasaran, referenceLists.sasaran)?.id).map((item) => item.nama)} value={assistSuggestion.kegiatan || null} onChange={(value) => updateAssistContext("kegiatan", value)} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Proses Bisnis" searchable clearable data={referenceLists.prosesBisnis.filter((item) => !assistSuggestion.kegiatan || !item.kegiatanId || item.kegiatanId === findAssistReference(assistSuggestion.kegiatan, referenceLists.kegiatan)?.id).map((item) => item.nama)} value={assistSuggestion.prosesBisnis || null} onChange={(value) => updateAssistContext("prosesBisnis", value)} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><TextInput label="Unit Kerja" value={assistSuggestion.unitKerja || ""} readOnly description="Diambil dari konteks yang dipilih" /></Grid.Col>
+          </Grid>
+          <Text fw={600} size="sm">Klasifikasi</Text>
+          <Grid>
+            {([ ["jenisRisiko", "Jenis Risiko", referenceLists.jenisRisiko], ["sumberRisiko", "Sumber Risiko", referenceLists.sumberRisiko], ["kategori", "Kategori Risiko", referenceLists.kategoriRisiko], ["areaDampak", "Area Dampak", referenceLists.areaDampak] ] as const).map(([key, labelText, items]) =>
+              <Grid.Col key={key} span={{ base: 12, sm: 6 }}><Select label={labelText} searchable clearable data={items.map((item) => item.nama)} value={assistSuggestion[key] || null} onChange={(value) => setAssistSuggestion({ ...assistSuggestion, [key]: value ?? "" })} /></Grid.Col>
+            )}
+          </Grid>
+          <Text fw={600} size="sm">Analisis dan evaluasi awal</Text>
+          <Grid>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Level Kemungkinan Aktual" searchable clearable data={referenceLists.levelKemungkinan.map((item) => item.nama)} value={assistLikelihood || null} onChange={(value) => setAssistLikelihood(value || "")} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Level Dampak Aktual" searchable clearable data={referenceLists.levelDampak.map((item) => item.nama)} value={assistImpact || null} onChange={(value) => setAssistImpact(value || "")} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Respons Risiko" clearable data={[{ value: "mengurangi", label: "Mengurangi Risiko" }, { value: "menerima", label: "Menerima Risiko" }, { value: "menghindari", label: "Menghindari Risiko" }, { value: "mentransfer", label: "Mengalihkan Risiko" }]} value={assistResponse || null} onChange={(value) => setAssistResponse(value || "")} /></Grid.Col>
+          </Grid>
+          <Text size="sm" c="dimmed">Besaran risiko aktual: {matrixResult(referenceLists, findAssistReference(assistLikelihood, referenceLists.levelKemungkinan)?.id, findAssistReference(assistImpact, referenceLists.levelDampak)?.id).besaran || "belum dapat dihitung"} · dihitung dari matriks BPS setelah kedua level dipilih.</Text>
+          <Textarea label="Pengendalian yang pernah dilakukan" minRows={2} value={assistControl} onChange={(event) => setAssistControl(event.currentTarget.value)} />
+          <Select label="Efektivitas Pengendalian" clearable data={[{ value: "efektif", label: "Efektif" }, { value: "cukup_efektif", label: "Cukup Efektif" }, { value: "kurang_efektif", label: "Kurang Efektif" }, { value: "tidak_efektif", label: "Tidak Efektif" }]} value={assistEffectiveness} onChange={setAssistEffectiveness} />
+          {(assistSuggestion.alasan || assistSuggestion.catatan) && <Alert color="gray" title="Alasan dan batasan saran"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{[assistSuggestion.alasan, assistSuggestion.catatan].filter(Boolean).join("\n")}</Text></Alert>}
+          <Group justify="flex-end"><Button variant="light" color="violet" onClick={applySuggestion}>Terapkan ke Baris Baru</Button><Button color="green" loading={assistWorkflowLoading} onClick={createThroughEvaluation}>Simpan sampai Evaluasi</Button></Group>
+        </>}
+      </Stack>
+    </Modal>
     <Modal opened={archiveOpen} onClose={() => setArchiveOpen(false)} title={archiveAction === "archive" ? "Arsipkan Risiko" : archiveAction === "restore" ? "Pulihkan Risiko" : "Hapus Risiko Permanen"}><Stack><Alert color={archiveAction === "permanent-delete" ? "red" : "orange"}>{archiveAction === "permanent-delete" ? "Risiko dan seluruh data terkait akan dihapus permanen." : "Data terkait tetap tersimpan dan dapat dipulihkan."}</Alert><Text fw={600}>#{archiveItem?.id} · {archiveItem?.risiko}</Text>{archiveItem && <Group><Badge>Analisis: {archiveItem.hasAnalisis ? "Ada" : "Tidak"}</Badge><Badge>Evaluasi: {archiveItem.hasEvaluasi ? "Ada" : "Tidak"}</Badge><Badge>Rencana: {archiveItem.hasRencana ? "Ada" : "Tidak"}</Badge><Badge>{archiveItem.dokumenCount} dokumen</Badge></Group>}{archiveAction !== "restore" && <Textarea label="Alasan" required value={archiveReason} onChange={(event) => setArchiveReason(event.currentTarget.value)} />}{archiveAction === "permanent-delete" && <TextInput label={`Ketik ID ${archiveItem?.id} untuk konfirmasi`} value={archiveConfirm} onChange={(event) => setArchiveConfirm(event.currentTarget.value)} />}<Button color={archiveAction === "permanent-delete" ? "red" : "blue"} loading={archiveSubmitting} disabled={(archiveAction !== "restore" && !archiveReason.trim()) || (archiveAction === "permanent-delete" && archiveConfirm !== String(archiveItem?.id))} onClick={submitArchive}>Konfirmasi</Button></Stack></Modal>
     <Modal opened={teamAssignOpen} onClose={() => setTeamAssignOpen(false)} title="Tetapkan Tim Kerja"><Stack><Alert color="blue">Risiko hanya dapat diakses oleh anggota Tim Kerja yang dipilih. Admin tetap dapat mengakses seluruh risiko.</Alert><Text size="sm">Risiko terpilih: <b>{teamAssignRiskIds.length}</b></Text><Select label="Tim Kerja" placeholder="Pilih Tim Kerja" searchable data={referenceLists.teams.map((team) => ({ value: String(team.id), label: team.nama }))} value={teamAssignId} onChange={setTeamAssignId} /><Group justify="flex-end"><Button variant="default" onClick={() => setTeamAssignOpen(false)}>Batal</Button><Button loading={teamAssigning} disabled={!teamAssignId} onClick={submitTeamAssignment}>Tetapkan Tim</Button></Group></Stack></Modal>
     <Modal opened={Boolean(importResult)} onClose={() => setImportResult(null)} title="Hasil Import Excel"><Stack><Text>{importResult?.created ?? 0} dibuat · {importResult?.updated ?? 0} diperbarui · {importResult?.failed ?? 0} gagal</Text>{importResult?.details?.filter((item: any) => item.error).map((item: any, index: number) => <Text size="sm" key={index}>Baris {item.row}: {item.error}</Text>)}</Stack></Modal>

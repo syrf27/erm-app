@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 const GROQ_BASE_URL = (process.env.GROQ_API_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
 const GROQ_MODEL = process.env.GROQ_RISK_ASSIST_MODEL || process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 
-type Candidate = { id: number; nama: string };
+type Candidate = { id: number; nama: string; sasaranId?: number | null; kegiatanId?: number | null };
 
-function candidateText(items: Candidate[]) {
-  return items.map((item) => `${item.id}: ${item.nama}`).join("\n");
+function candidateText(items: Candidate[], parent?: "sasaranId" | "kegiatanId") {
+  return items.slice(0, 1000).map((item) => `${item.id}: ${item.nama}${parent && item[parent] ? ` (${parent} ${item[parent]})` : ""}`).join("\n");
 }
 
 function parseJsonObject(value: string) {
@@ -37,10 +37,10 @@ export async function POST(request: NextRequest) {
     if (!apiKey) return NextResponse.json({ error: "GROQ_API_KEY belum dikonfigurasi" }, { status: 503 });
 
     const lists = body?.lists ?? {};
-    const system = `Anda adalah asisten manajemen risiko organisasi di Indonesia. Buat DRAFT yang masuk akal berdasarkan deskripsi pengguna. Jangan mengarang fakta spesifik. Semua pilihan harus diambil persis dari daftar yang tersedia. Kembalikan JSON valid saja tanpa markdown dengan bentuk:
+    const system = `Anda adalah asisten manajemen risiko BPS. Buat DRAFT berdasarkan deskripsi pengguna, bukan fakta atau keputusan resmi. Pisahkan pernyataan risiko, penyebab, dan dampak; jangan menyebut preferensi respons sebagai dampak. Semua pilihan referensi harus persis dari daftar yang tersedia. Jika pengguna menyebut proses bisnis, pilih kegiatan/sasaran hanya bila hubungan induknya tersedia dan konsisten. Jika konteks, sumber, area dampak, atau level tidak cukup jelas, kembalikan string kosong; jangan mengarang. Hormati respons risiko yang secara eksplisit diminta pengguna. Kemungkinan dan dampak adalah saran awal berdasar kriteria, bukan hasil penetapan resmi. Kembalikan JSON valid saja tanpa markdown dengan bentuk:
 {"risiko":"...","penyebab":"...","dampak":"...","sasaran":"nama atau kosong","kegiatan":"nama atau kosong","prosesBisnis":"nama atau kosong","jenisRisiko":"nama pilihan","sumberRisiko":"nama pilihan","kategori":"nama pilihan","areaDampak":"nama pilihan","levelKemungkinan":"nama pilihan","levelDampak":"nama pilihan","responRisiko":"menerima|menghindari|mengurangi|mentransfer","alasan":"...","catatan":"..."}
 Jika konteks tidak jelas, biarkan sasaran/kegiatan/prosesBisnis kosong. Gunakan kalimat singkat dan mudah ditinjau manusia.`;
-    const user = `Deskripsi pengguna:\n${description}\n\nDaftar pilihan konteks dan klasifikasi:\nSasaran:\n${candidateText(lists.sasaran ?? [])}\nKegiatan:\n${candidateText(lists.kegiatan ?? [])}\nProses Bisnis:\n${candidateText(lists.prosesBisnis ?? [])}\nJenis Risiko:\n${candidateText(lists.jenisRisiko ?? [])}\nSumber Risiko:\n${candidateText(lists.sumberRisiko ?? [])}\nKategori Risiko:\n${candidateText(lists.kategori ?? [])}\nArea Dampak:\n${candidateText(lists.areaDampak ?? [])}\nLevel Kemungkinan:\n${candidateText(lists.levelKemungkinan ?? [])}\nLevel Dampak:\n${candidateText(lists.levelDampak ?? [])}\n\nPilih level kemungkinan dan dampak yang paling masuk akal sebagai DRAFT, serta respons risiko awal. Pengguna akan memeriksa dan mengubahnya.`;
+    const user = `Deskripsi pengguna:\n${description}\n\nDaftar pilihan konteks dan klasifikasi:\nSasaran:\n${candidateText(lists.sasaran ?? [])}\nKegiatan:\n${candidateText(lists.kegiatan ?? [], "sasaranId")}\nProses Bisnis:\n${candidateText(lists.prosesBisnis ?? [], "kegiatanId")}\nJenis Risiko:\n${candidateText(lists.jenisRisiko ?? [])}\nSumber Risiko:\n${candidateText(lists.sumberRisiko ?? [])}\nKategori Risiko:\n${candidateText(lists.kategori ?? [])}\nArea Dampak:\n${candidateText(lists.areaDampak ?? [])}\nLevel Kemungkinan:\n${candidateText(lists.levelKemungkinan ?? [])}\nLevel Dampak:\n${candidateText(lists.levelDampak ?? [])}\n\nPilih hanya hal yang didukung uraian. Jika frasa seperti 'jarang terjadi' sama dengan pilihan level, boleh sarankan level itu sebagai draf. Jika dampak hanya disebut 'tidak terlalu besar' tanpa kriteria yang cukup, jelaskan ketidakpastiannya pada catatan. Respons yang dinyatakan secara eksplisit, misalnya 'menerima risiko', harus diikuti. Pengguna akan memeriksa dan mengubah semua draf.`;
 
     const response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
       method: "POST",
