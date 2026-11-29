@@ -18,6 +18,9 @@ async function executeJob() {
 }
 
 export function startOverdueMonitoringReminderScheduler() {
+  // Vercel Functions do not remain alive between requests. Production on
+  // Vercel is driven by the Cron Job declared in vercel.json instead.
+  if (process.env.VERCEL === "1") return;
   if (process.env.OVERDUE_REMINDER_ENABLED === "false") return;
   const schedulerGlobal = globalThis as SchedulerGlobal;
   if (schedulerGlobal.__overdueMonitoringReminderScheduler) return;

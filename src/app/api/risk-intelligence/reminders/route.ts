@@ -13,7 +13,15 @@ async function authorized(request: NextRequest) {
   return Boolean(ctx && isAdminRole(ctx.roleName));
 }
 
+function isVercelCronRequest(request: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  return Boolean(secret && request.headers.get("authorization") === `Bearer ${secret}`);
+}
+
 export async function GET(request: NextRequest) {
+  if (isVercelCronRequest(request)) {
+    return NextResponse.json(await runOverdueMonitoringReminderJob());
+  }
   if (!await authorized(request)) return NextResponse.json({ error: "Access denied" }, { status: 403 });
   const result = await findOverdueReminderCandidates();
   return NextResponse.json({
