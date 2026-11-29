@@ -137,6 +137,7 @@ export default function PemantauanRisikoPage() {
   }, []);
   const [actionModal, setActionModal] = useState<"return" | null>(null);
   const [actionReason, setActionReason] = useState("");
+  const [actionSubmitting, setActionSubmitting] = useState(false);
   const [history, setHistory] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -509,11 +510,12 @@ export default function PemantauanRisikoPage() {
   };
 
   const submitActionModal = async () => {
-    if (!monitoringId || !actionModal) return;
+    if (!monitoringId || !actionModal || actionSubmitting) return;
     if (!actionReason.trim()) {
       notifications.show({ title: "Alasan wajib", message: "Isi alasan terlebih dahulu", color: "orange" });
       return;
     }
+    setActionSubmitting(true);
     try {
       await runAction(monitoringId, actionModal, actionReason.trim());
       notifications.show({ title: "Berhasil", message: "Pemantauan ditolak dan catatan disimpan", color: "green" });
@@ -523,6 +525,8 @@ export default function PemantauanRisikoPage() {
       await load();
     } catch (e: any) {
       notifications.show({ title: "Gagal", message: e?.message ?? "Aksi gagal", color: "red" });
+    } finally {
+      setActionSubmitting(false);
     }
   };
 
@@ -998,34 +1002,42 @@ export default function PemantauanRisikoPage() {
             </>
           )}
 
-          {actionModal === "return" && <Card withBorder padding="sm">
+          {actionModal === "return" && <Card withBorder padding="md">
             <Stack gap="sm">
-              <Text fw={600}>Catatan penolakan untuk pengguna</Text>
-              <Textarea label="Alasan penolakan *" placeholder="Jelaskan bagian yang perlu diperbaiki" minRows={3} value={actionReason} onChange={(e) => setActionReason(e.currentTarget.value)} />
+              <Stack gap={2}>
+                <Text fw={700}>Kembalikan pengajuan untuk diperbaiki</Text>
+                <Text size="sm" c="dimmed">Catatan ini akan dilihat pengguna saat membuka kembali pemantauan.</Text>
+              </Stack>
+              <Textarea
+                label="Catatan untuk pengguna *"
+                placeholder="Jelaskan bagian yang perlu diperbaiki"
+                minRows={4}
+                autosize
+                value={actionReason}
+                onChange={(e) => setActionReason(e.currentTarget.value)}
+                disabled={actionSubmitting}
+                autoFocus
+              />
               <Group justify="flex-end">
-                <Button variant="default" onClick={() => { setActionModal(null); setActionReason(""); }}>Batal</Button>
-                <Button color="orange" onClick={submitActionModal}>Kirim penolakan</Button>
+                <Button variant="default" disabled={actionSubmitting} onClick={() => { setActionModal(null); setActionReason(""); }}>Batal</Button>
+                <Button color="orange" variant="light" loading={actionSubmitting} onClick={submitActionModal}>Kembalikan ke pengguna</Button>
               </Group>
             </Stack>
           </Card>}
-          <Group justify="space-between" mt="md">
-            <Group>
-              {isAdmin && monitoringId && selected?.monitoring?.status === "SUBMITTED" && (
-                <>
-                  <Button color="green" onClick={() => finalize()}>Setujui</Button>
-                  {actionModal !== "return" && <Button color="orange" variant="light" onClick={() => { setActionReason(""); setActionModal("return"); }}>Tolak &amp; beri catatan</Button>}
-                </>
-              )}
-            </Group>
-            <Group>
-              <Button variant="default" onClick={() => setOpened(false)}>Tutup</Button>
-              {canEdit && (
-                <>
-                  <Button loading={saving} disabled={pendingSubmit || reviewLoading || uploading} onClick={submit}>Ajukan</Button>
-                </>
-              )}
-            </Group>
-          </Group>
+          {actionModal !== "return" && <Group justify="space-between" mt="md">
+              <Group>
+                {isAdmin && monitoringId && selected?.monitoring?.status === "SUBMITTED" && (
+                  <>
+                    <Button color="green" onClick={() => finalize()}>Setujui</Button>
+                    <Button color="orange" variant="light" onClick={() => { setActionReason(""); setActionModal("return"); }}>Tolak &amp; beri catatan</Button>
+                  </>
+                )}
+              </Group>
+              <Group>
+                <Button variant="default" onClick={() => setOpened(false)}>Tutup</Button>
+                {canEdit && <Button loading={saving} disabled={pendingSubmit || reviewLoading || uploading} onClick={submit}>Ajukan</Button>}
+              </Group>
+            </Group>}
         </Stack>
       </Modal>
 
