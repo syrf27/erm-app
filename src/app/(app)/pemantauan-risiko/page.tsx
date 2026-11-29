@@ -115,6 +115,9 @@ export default function PemantauanRisikoPage() {
   const [version, setVersion] = useState<number>(0);
   const [form, setForm] = useState({ ...emptyForm });
   const [docs, setDocs] = useState<DocForm[]>([]);
+  const [intelligenceReview, setIntelligenceReview] = useState("");
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [rtpSuggestion, setRtpSuggestion] = useState("");
   const [evidenceSource, setEvidenceSource] = useState<"link" | "file" | "office" | null>(null);
   const [uploading, setUploading] = useState(false);
   const [meetingKeyword, setMeetingKeyword] = useState("");
@@ -195,6 +198,8 @@ export default function PemantauanRisikoPage() {
 
   const openForm = async (row: MonitoringRow) => {
     setSelected(row);
+    setIntelligenceReview("");
+    setRtpSuggestion("");
     setActionModal(null);
     setActionReason("");
     setHistory([]);
@@ -717,6 +722,17 @@ export default function PemantauanRisikoPage() {
                 <Text size="xs">Target output: {selected.rtp?.targetOutput ?? "-"}</Text>
                 <Text size="xs">PJ: {selected.rtp?.penanggungJawab ?? "-"}</Text>
               </Group>
+              <Button mt="sm" size="xs" variant="subtle" loading={reviewLoading} onClick={async () => {
+                setReviewLoading(true);
+                try {
+                  const response = await fetch("/api/risk-intelligence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rtp", riskId: selected.riskId }) });
+                  const result = await response.json();
+                  if (!response.ok) throw new Error(result.error || "Gagal membuat saran RTP");
+                  setRtpSuggestion(result.text);
+                } catch (cause) { notifications.show({ title: "Saran tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" }); }
+                finally { setReviewLoading(false); }
+              }}>Lihat alternatif RTP dari AI</Button>
+              {rtpSuggestion && <Alert mt="sm" color="blue" title="Alternatif tindakan untuk ditinjau"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{rtpSuggestion}</Text></Alert>}
             </Card>
           )}
 
@@ -752,6 +768,20 @@ export default function PemantauanRisikoPage() {
             autosize
             disabled={!canEdit}
           />
+          {selected && canEdit && <Group align="center"><Button variant="light" loading={reviewLoading} onClick={async () => {
+            setReviewLoading(true);
+            try {
+              const response = await fetch("/api/risk-intelligence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "evidence", riskId: selected.riskId, monitoringId, realisasiOutput: form.realisasiOutput, evidence: docs.filter((doc) => !doc.id).map((doc) => ({ title: doc.title })) }) });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error || "Gagal menelaah realisasi");
+              const evidenceStatus = Array.isArray(result.evidenceStatus)
+                ? result.evidenceStatus.map((item: { title: string; status: string }) => `• ${item.title}: ${item.status}`).join("\n")
+                : "";
+              setIntelligenceReview(`${result.text}${evidenceStatus ? `\n\nStatus pembacaan bukti:\n${evidenceStatus}` : ""}`);
+            } catch (cause) { notifications.show({ title: "Telaah tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" }); }
+            finally { setReviewLoading(false); }
+          }}>Telaah target dan realisasi dengan AI</Button><Text size="xs" c="dimmed">Telaah awal; keputusan tetap pada verifikator.</Text></Group>}
+          {intelligenceReview && <Alert color="blue" title="Telaah awal AI"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{intelligenceReview}</Text></Alert>}
 
           <Divider label="Bukti pendukung" labelPosition="left" />
           <Stack gap="sm">

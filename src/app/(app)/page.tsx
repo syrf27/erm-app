@@ -11,6 +11,7 @@ import {
   IconArrowUpRight, IconRefresh, IconGauge,
 } from "@tabler/icons-react";
 import { useYear } from "@/lib/year-context";
+import { RiskIntelligenceSummary } from "@/components/risk-intelligence-summary";
 
 type Stats = any;
 
@@ -156,6 +157,8 @@ export default function DashboardPage() {
         {/* <KpiCard icon={<IconActivity size={26} />} color="teal"
           label="Indikator Risiko (KRI)" value={k.kri} sub={stats.kriSummary.merah + " melewati ambang batas"} /> */}
       </SimpleGrid>
+
+      <RiskIntelligenceSummary year={tahunDari} />
 
       <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="lg" data-tour="tour-heatmap">
         <RiskMatrix title="Matriks Risiko Aktual" description="Sebelum pengendalian" cells={stats.heatmapAktual} stats={stats} />

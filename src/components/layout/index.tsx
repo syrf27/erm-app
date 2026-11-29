@@ -66,6 +66,9 @@ import { Breadcrumb } from "../breadcrumb";
 import { YearProvider, useYear } from "@/lib/year-context";
 import { useFcm } from "@/hooks/useFcm";
 import { WelcomeTour } from "@/components/tour/WelcomeTour";
+import { FloatingToolsMenu } from "@/components/floating-tools-menu";
+import { HelpChatWidget } from "@/components/help-chat-widget";
+import { RiskAiWidget } from "@/components/risk-ai-widget";
 import { hasClientPermission, isAdminIdentity } from "@/lib/client-permissions";
 
 interface MenuItem {
@@ -1181,6 +1184,10 @@ function LayoutContent({ children }: PropsWithChildren) {
         {shouldShowBreadcrumb && <Breadcrumb />}
         {children}
       </AppShell.Main>
+
+      <FloatingToolsMenu />
+      <HelpChatWidget />
+      <RiskAiWidget />
 
       <WelcomeTour
         onBeforeStart={handleTourBeforeStart}

@@ -68,6 +68,8 @@ export function RiskWizard({
   const [active, setActive] = useState(0);
   const [saving, setSaving] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiRationale, setAiRationale] = useState("");
+  const [aiRtp, setAiRtp] = useState("");
 
   // ---- Identifikasi ----
   const [sasaranId, setSasaranId] = useState<string>("");
@@ -369,12 +371,28 @@ export function RiskWizard({
       if (s?.levelKemungkinan && byName(lkData, s.levelKemungkinan)) setLevelKemungkinanId(String(byName(lkData, s.levelKemungkinan).id));
       if (s?.levelDampak && byName(ldData, s.levelDampak)) setLevelDampakId(String(byName(ldData, s.levelDampak).id));
       if (s?.responRisiko) setResponRisiko(s.responRisiko);
+      setAiRationale([s?.alasan, s?.catatan].filter(Boolean).join("\n"));
       notifications.show({ title: "AI", message: "Saran diterapkan, periksa kembali sebelum lanjut", color: "green" });
     } catch (e: any) {
       notifications.show({ title: "AI gagal", message: e?.message || "Coba lagi", color: "red" });
     } finally {
       setAiLoading(false);
     }
+  };
+
+  const handleAiRtp = async () => {
+    setAiLoading(true);
+    try {
+      const response = await fetch("/api/risk-intelligence", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rtp-draft", risiko, penyebab, dampak, pengendalian: pengendalianUraian }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Saran RTP tidak tersedia");
+      setAiRtp(result.text);
+    } catch (error) {
+      notifications.show({ title: "Saran RTP", message: error instanceof Error ? error.message : "Gagal memuat saran", color: "red" });
+    } finally { setAiLoading(false); }
   };
 
   const handleSubmit = async (andAddAnother: boolean) => {
@@ -506,7 +524,8 @@ export function RiskWizard({
             </Card>
 
             <Card withBorder padding="md" radius="md">
-              <Title order={6} mb="xs">B. Detail Risiko — Apa risikonya?</Title>
+              <Group justify="space-between" mb="xs"><Title order={6}>B. Detail Risiko — Apa risikonya?</Title><Button size="xs" variant="light" loading={aiLoading} onClick={handleAiAssist}>Bantu identifikasi & penilaian dengan AI</Button></Group>
+              {aiRationale && <Text size="xs" c="dimmed" mb="sm" style={{ whiteSpace: "pre-wrap" }}>Alasan saran AI (draf, periksa dengan evidence dan kriteria BPS): {aiRationale}</Text>}
               <Textarea label="Risiko *" placeholder="Contoh: Data survei terlambat dikumpulkan sehingga laporan terlambat" minRows={2} value={risiko} onChange={(e) => setRisiko(e.currentTarget.value)} />
               <Grid mt="xs">
                 <Grid.Col span={{ base: 12, md: 6 }}>
@@ -575,7 +594,8 @@ export function RiskWizard({
           </Card>
           {responRisiko === "mengurangi" ? (
             <Card withBorder padding="md" radius="md" mt="md">
-              <Title order={6} mb="xs">Rencana Tindak Penanganan (RTP) <Text component="span" size="sm" fw={400} c="dimmed">— opsional</Text></Title>
+              <Group justify="space-between" mb="xs"><Title order={6}>Rencana Tindak Penanganan (RTP) <Text component="span" size="sm" fw={400} c="dimmed">— opsional</Text></Title><Button size="xs" variant="light" loading={aiLoading} onClick={handleAiRtp}>Saran RTP dari AI</Button></Group>
+              {aiRtp && <Text size="xs" c="dimmed" mb="sm" style={{ whiteSpace: "pre-wrap" }}>{aiRtp}</Text>}
               <Textarea label="Rencana Penanganan" placeholder="Tuliskan tindak penanganan" minRows={2} value={rencanaTidakPenanganan} onChange={(e) => setRencanaTidakPenanganan(e.currentTarget.value)} />
               <Grid mt="xs">
                 <Grid.Col span={{ base: 12, md: 6 }}>

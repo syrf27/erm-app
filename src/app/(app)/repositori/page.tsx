@@ -63,9 +63,7 @@ interface RepositoryResponse {
   totalPages: number;
 }
 
-// Keep AI-assisted search and summaries available in the codebase, but do not
-// expose them to end users until the feature is formally enabled again.
-const AI_FEATURES_ENABLED = false;
+const AI_FEATURES_ENABLED = true;
 
 export default function RepositoryPage() {
   const { tahunDari } = useYear();
@@ -419,7 +417,7 @@ export default function RepositoryPage() {
         ))}
       </Group>
 
-      {/* Standard search and filters. AI-assisted capabilities are hidden. */}
+      {/* Search and filters, including AI-assisted document tools. */}
       <Card
         withBorder
         padding="lg"
