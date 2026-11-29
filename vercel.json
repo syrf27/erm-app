@@ -3,7 +3,7 @@
   "crons": [
     {
       "path": "/api/risk-intelligence/reminders",
-      "schedule": "0 0 * * *"
+      "schedule": "20 8 * * *"
     }
   ]
 }
