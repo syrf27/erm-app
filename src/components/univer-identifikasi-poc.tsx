@@ -9,7 +9,7 @@ import { IconAdjustments, IconArchive, IconChevronDown, IconChevronUp, IconDatab
 import { useGetIdentity } from "@refinedev/core";
 import { hasClientPermission, isAdminIdentity } from "@/lib/client-permissions";
 import { RegisterModeSwitcher } from "@/components/register-mode-switcher";
-import { findAssistReference, normalizeRiskAssistDraft } from "@/lib/risk-assist-draft";
+import { assistSelectOptions, findAssistReference, normalizeRiskAssistDraft } from "@/lib/risk-assist-draft";
 import { createUniver, LocaleType } from "@univerjs/presets";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
 import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
@@ -969,21 +969,21 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
           </Grid>
           <Text fw={600} size="sm">Konteks</Text>
           <Grid>
-            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Sasaran" searchable clearable data={referenceLists.sasaran.map((item) => item.nama)} value={assistSuggestion.sasaran || null} onChange={(value) => updateAssistContext("sasaran", value)} /></Grid.Col>
-            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Kegiatan" searchable clearable data={referenceLists.kegiatan.filter((item) => !assistSuggestion.sasaran || !item.sasaranId || item.sasaranId === findAssistReference(assistSuggestion.sasaran, referenceLists.sasaran)?.id).map((item) => item.nama)} value={assistSuggestion.kegiatan || null} onChange={(value) => updateAssistContext("kegiatan", value)} /></Grid.Col>
-            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Proses Bisnis" searchable clearable data={referenceLists.prosesBisnis.filter((item) => !assistSuggestion.kegiatan || !item.kegiatanId || item.kegiatanId === findAssistReference(assistSuggestion.kegiatan, referenceLists.kegiatan)?.id).map((item) => item.nama)} value={assistSuggestion.prosesBisnis || null} onChange={(value) => updateAssistContext("prosesBisnis", value)} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Sasaran" searchable clearable data={assistSelectOptions(referenceLists.sasaran)} value={assistSuggestion.sasaran || null} onChange={(value) => updateAssistContext("sasaran", value)} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Kegiatan" searchable clearable data={assistSelectOptions(referenceLists.kegiatan.filter((item) => item && (!assistSuggestion.sasaran || !item.sasaranId || item.sasaranId === Number(assistSuggestion.sasaran))))} value={assistSuggestion.kegiatan || null} onChange={(value) => updateAssistContext("kegiatan", value)} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Proses Bisnis" searchable clearable data={assistSelectOptions(referenceLists.prosesBisnis.filter((item) => item && (!assistSuggestion.kegiatan || !item.kegiatanId || item.kegiatanId === Number(assistSuggestion.kegiatan))))} value={assistSuggestion.prosesBisnis || null} onChange={(value) => updateAssistContext("prosesBisnis", value)} /></Grid.Col>
             <Grid.Col span={{ base: 12, sm: 6 }}><TextInput label="Unit Kerja" value={assistSuggestion.unitKerja || ""} readOnly description="Diambil dari konteks yang dipilih" /></Grid.Col>
           </Grid>
           <Text fw={600} size="sm">Klasifikasi</Text>
           <Grid>
             {([ ["jenisRisiko", "Jenis Risiko", referenceLists.jenisRisiko], ["sumberRisiko", "Sumber Risiko", referenceLists.sumberRisiko], ["kategori", "Kategori Risiko", referenceLists.kategoriRisiko], ["areaDampak", "Area Dampak", referenceLists.areaDampak] ] as const).map(([key, labelText, items]) =>
-              <Grid.Col key={key} span={{ base: 12, sm: 6 }}><Select label={labelText} searchable clearable data={items.map((item) => item.nama)} value={assistSuggestion[key] || null} onChange={(value) => setAssistSuggestion({ ...assistSuggestion, [key]: value ?? "" })} /></Grid.Col>
+              <Grid.Col key={key} span={{ base: 12, sm: 6 }}><Select label={labelText} searchable clearable data={assistSelectOptions(items)} value={assistSuggestion[key] || null} onChange={(value) => setAssistSuggestion({ ...assistSuggestion, [key]: value ?? "" })} /></Grid.Col>
             )}
           </Grid>
           <Text fw={600} size="sm">Analisis dan evaluasi awal</Text>
           <Grid>
-            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Level Kemungkinan Aktual" searchable clearable data={referenceLists.levelKemungkinan.map((item) => item.nama)} value={assistLikelihood || null} onChange={(value) => setAssistLikelihood(value || "")} /></Grid.Col>
-            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Level Dampak Aktual" searchable clearable data={referenceLists.levelDampak.map((item) => item.nama)} value={assistImpact || null} onChange={(value) => setAssistImpact(value || "")} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Level Kemungkinan Aktual" searchable clearable data={assistSelectOptions(referenceLists.levelKemungkinan)} value={assistLikelihood || null} onChange={(value) => setAssistLikelihood(value ?? "")} /></Grid.Col>
+            <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Level Dampak Aktual" searchable clearable data={assistSelectOptions(referenceLists.levelDampak)} value={assistImpact || null} onChange={(value) => setAssistImpact(value ?? "")} /></Grid.Col>
             <Grid.Col span={{ base: 12, sm: 6 }}><Select label="Respons Risiko" clearable data={[{ value: "mengurangi", label: "Mengurangi Risiko" }, { value: "menerima", label: "Menerima Risiko" }, { value: "menghindari", label: "Menghindari Risiko" }, { value: "mentransfer", label: "Mengalihkan Risiko" }]} value={assistResponse || null} onChange={(value) => setAssistResponse(value || "")} /></Grid.Col>
           </Grid>
           <Text size="sm" c="dimmed">Besaran risiko aktual: {matrixResult(referenceLists, findAssistReference(assistLikelihood, referenceLists.levelKemungkinan)?.id, findAssistReference(assistImpact, referenceLists.levelDampak)?.id).besaran || "belum dapat dihitung"} · dihitung dari matriks BPS setelah kedua level dipilih.</Text>
