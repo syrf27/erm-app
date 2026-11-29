@@ -89,10 +89,33 @@ export function isMonitoringHandled(input: {
   planRealisasiWaktu?: string | null;
   monitoring?: { status: string; realisasiOutput: string | null; realisasiWaktu: string | null } | null;
 }) {
-  if (input.planRealisasiOutput?.trim() || input.planRealisasiWaktu?.trim()) return true;
   const monitoring = input.monitoring;
-  if (!monitoring || monitoring.status === "SUPERSEDED") return false;
-  return monitoring.status === "FINAL" || Boolean(monitoring.realisasiOutput?.trim() || monitoring.realisasiWaktu?.trim());
+  if (monitoring && monitoring.status !== "SUPERSEDED") {
+    // A draft or returned submission is not complete even when realization
+    // fields were filled previously. It still requires action from the sender.
+    return monitoring.status === "SUBMITTED" || monitoring.status === "FINAL";
+  }
+  return Boolean(input.planRealisasiOutput?.trim() || input.planRealisasiWaktu?.trim());
+}
+
+function normalizeResponsibility(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+export function responsibilityMatchesTeam(responsibility: string | null | undefined, team: { nama: string; kode: string }) {
+  if (!responsibility?.trim()) return false;
+  const responsible = normalizeResponsibility(responsibility);
+  const name = normalizeResponsibility(team.nama);
+  const code = normalizeResponsibility(team.kode);
+  if (responsible.includes(name) || responsible.includes(code)) return true;
+
+  // PTIP is the commonly used alias for the technology/information and
+  // learning team, while its master-data name may be written in full.
+  if (/(^| )ptip( |$)/.test(responsible)) {
+    const combined = `${name} ${code}`;
+    return combined.includes("teknologi informasi") && combined.includes("pembelajaran");
+  }
+  return false;
 }
 
 export async function findOverdueReminderCandidates(now = new Date()): Promise<{ candidates: OverdueReminderCandidate[]; skippedInvalidDates: number }> {
@@ -142,6 +165,9 @@ export async function findOverdueReminderCandidates(now = new Date()): Promise<{
     },
     select: { id: true, email: true, name: true, role: { select: { name: true } } },
   });
+  const teams = await prisma.team.findMany({
+    select: { id: true, nama: true, kode: true, users: { select: { userId: true } } },
+  });
   const adminIds = recipientUsers.filter((user) => user.role.name.trim().toLowerCase() === "admin").map((user) => user.id);
 
   let skippedInvalidDates = 0;
@@ -166,8 +192,12 @@ export async function findOverdueReminderCandidates(now = new Date()): Promise<{
     const directRecipientIds = recipientUsers
       .filter((user) => identities.includes(user.email.trim().toLowerCase()) || identities.includes(user.name.trim().toLowerCase()))
       .map((user) => user.id);
+    const responsibleTeamRecipientIds = teams
+      .filter((team) => responsibilityMatchesTeam(plan.penanggungJawab, team))
+      .flatMap((team) => team.users.map((membership) => membership.userId));
     const recipientIds = Array.from(new Set([
       ...plan.identifikasiRisiko.team?.users.map((membership) => membership.userId) ?? [],
+      ...responsibleTeamRecipientIds,
       ...directRecipientIds,
       ...adminIds,
     ]));

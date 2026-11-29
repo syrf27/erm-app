@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isMonitoringHandled, jakartaDateParts, parseRtpTargetDate } from "./overdue-monitoring-reminders";
+import { isMonitoringHandled, jakartaDateParts, parseRtpTargetDate, responsibilityMatchesTeam } from "./overdue-monitoring-reminders";
 
 test("parses exact, Indonesian month, quarter, and year-only RTP target dates", () => {
   assert.deepEqual(parseRtpTargetDate("2026-11-29"), { year: 2026, month: 11, day: 29 });
@@ -18,7 +18,19 @@ test("uses the Jakarta calendar day", () => {
 test("considers realization or a final monitoring as handled", () => {
   assert.equal(isMonitoringHandled({}), false);
   assert.equal(isMonitoringHandled({ planRealisasiOutput: "Laporan selesai" }), true);
-  assert.equal(isMonitoringHandled({ monitoring: { status: "DRAFT", realisasiOutput: "", realisasiWaktu: "" } }), false);
-  assert.equal(isMonitoringHandled({ monitoring: { status: "SUBMITTED", realisasiOutput: "Output terlaksana", realisasiWaktu: null } }), true);
+  assert.equal(isMonitoringHandled({ monitoring: { status: "DRAFT", realisasiOutput: "Output terlaksana", realisasiWaktu: "2026-11-30" } }), false);
+  assert.equal(isMonitoringHandled({ monitoring: { status: "RETURNED", realisasiOutput: "Output terlaksana", realisasiWaktu: "2026-11-30" } }), false);
+  assert.equal(isMonitoringHandled({ monitoring: { status: "SUBMITTED", realisasiOutput: null, realisasiWaktu: null } }), true);
   assert.equal(isMonitoringHandled({ monitoring: { status: "FINAL", realisasiOutput: null, realisasiWaktu: null } }), true);
+});
+
+test("maps the PTIP alias to the technology and learning team", () => {
+  assert.equal(responsibilityMatchesTeam("Rumah Tangga dan PTIP", {
+    nama: "Teknologi Informasi dan Pembelajaran Digital",
+    kode: "TIM_TEKNOLOGI_INFORMASI_PEMBELAJARAN_DIGITAL",
+  }), true);
+  assert.equal(responsibilityMatchesTeam("Rumah Tangga", {
+    nama: "Teknologi Informasi dan Pembelajaran Digital",
+    kode: "TIM_TEKNOLOGI_INFORMASI_PEMBELAJARAN_DIGITAL",
+  }), false);
 });
