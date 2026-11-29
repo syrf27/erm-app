@@ -15,7 +15,10 @@ const MONTHS: Record<string, number> = {
   desember: 12,
 };
 
-type DateParts = { year: number; month: number; day: number };
+export type DateParts = { year: number; month: number; day: number };
+export type RtpDeadlineStatus = "upcoming" | "due-today" | "overdue";
+
+const REMINDER_WINDOW_DAYS = 7;
 
 export type OverdueReminderCandidate = {
   planId: number;
@@ -23,6 +26,8 @@ export type OverdueReminderCandidate = {
   risk: string;
   targetWaktu: string;
   dueDate: string;
+  deadlineStatus: RtpDeadlineStatus;
+  daysUntilDue: number;
   daysOverdue: number;
   recipientIds: number[];
 };
@@ -65,12 +70,20 @@ export function parseRtpTargetDate(value: string | null | undefined): DateParts 
   return null;
 }
 
-function dateKey(parts: DateParts) {
-  return parts.year * 10_000 + parts.month * 100 + parts.day;
-}
-
 function asUtcDay(parts: DateParts) {
   return Date.UTC(parts.year, parts.month - 1, parts.day);
+}
+
+export function getRtpDeadlineTiming(due: DateParts, today: DateParts, reminderWindowDays = REMINDER_WINDOW_DAYS) {
+  const daysUntilDue = Math.round((asUtcDay(due) - asUtcDay(today)) / 86_400_000);
+  if (daysUntilDue > reminderWindowDays) return null;
+  if (daysUntilDue < 0) {
+    return { deadlineStatus: "overdue" as const, daysUntilDue: 0, daysOverdue: Math.abs(daysUntilDue) };
+  }
+  if (daysUntilDue === 0) {
+    return { deadlineStatus: "due-today" as const, daysUntilDue: 0, daysOverdue: 0 };
+  }
+  return { deadlineStatus: "upcoming" as const, daysUntilDue, daysOverdue: 0 };
 }
 
 export function jakartaDateParts(now = new Date()): DateParts {
@@ -177,7 +190,8 @@ export async function findOverdueReminderCandidates(now = new Date()): Promise<{
       skippedInvalidDates += 1;
       return [];
     }
-    if (dateKey(due) >= dateKey(today)) return [];
+    const timing = getRtpDeadlineTiming(due, today);
+    if (!timing) return [];
     if (isMonitoringHandled({
       planRealisasiOutput: plan.realisasiOutput,
       planRealisasiWaktu: plan.realisasiWaktu,
@@ -209,7 +223,7 @@ export async function findOverdueReminderCandidates(now = new Date()): Promise<{
       risk: plan.identifikasiRisiko.risiko,
       targetWaktu: plan.targetWaktu!,
       dueDate: `${due.year}-${String(due.month).padStart(2, "0")}-${String(due.day).padStart(2, "0")}`,
-      daysOverdue: Math.floor((asUtcDay(today) - asUtcDay(due)) / 86_400_000),
+      ...timing,
       recipientIds,
     }];
   });
@@ -222,13 +236,25 @@ export async function runOverdueMonitoringReminderJob(options: { now?: Date; dry
   const today = jakartaDateParts(now);
   const dayBucket = `${today.year}${String(today.month).padStart(2, "0")}${String(today.day).padStart(2, "0")}`;
   const { candidates, skippedInvalidDates } = await findOverdueReminderCandidates(now);
-  const notifications = candidates.flatMap((candidate) => candidate.recipientIds.map((userId) => ({
-    userId,
-    title: "RTP melewati target waktu",
-    body: `Rencana penanganan risiko “${candidate.risk}” telah melewati target ${candidate.targetWaktu} (${candidate.daysOverdue} hari) dan belum memiliki hasil pemantauan yang selesai atau disetujui.`,
-    url: "/pemantauan-risiko",
-    dedupeKey: `overdue-rtp:${candidate.planId}:${userId}:${dayBucket}`,
-  })));
+  const notifications = candidates.flatMap((candidate) => candidate.recipientIds.map((userId) => {
+    const title = candidate.deadlineStatus === "overdue"
+      ? "RTP melewati target waktu"
+      : candidate.deadlineStatus === "due-today"
+        ? "RTP jatuh tempo hari ini"
+        : "RTP mendekati target waktu";
+    const timingText = candidate.deadlineStatus === "overdue"
+      ? `telah melewati target ${candidate.targetWaktu} (${candidate.daysOverdue} hari)`
+      : candidate.deadlineStatus === "due-today"
+        ? `mencapai target waktu ${candidate.targetWaktu} hari ini`
+        : `akan mencapai target ${candidate.targetWaktu} dalam ${candidate.daysUntilDue} hari (H-${candidate.daysUntilDue})`;
+    return {
+      userId,
+      title,
+      body: `Rencana penanganan risiko “${candidate.risk}” ${timingText} dan belum memiliki hasil pemantauan yang selesai atau disetujui.`,
+      url: "/pemantauan-risiko",
+      dedupeKey: `rtp-deadline:${candidate.planId}:${userId}:${dayBucket}`,
+    };
+  }));
 
   let notificationsCreated = 0;
   if (!options.dryRun && notifications.length) {
@@ -238,7 +264,8 @@ export async function runOverdueMonitoringReminderJob(options: { now?: Date; dry
 
   return {
     checkedAt: now.toISOString(),
-    overduePlans: candidates.length,
+    dueSoonPlans: candidates.filter((candidate) => candidate.deadlineStatus !== "overdue").length,
+    overduePlans: candidates.filter((candidate) => candidate.deadlineStatus === "overdue").length,
     notificationAttempts: notifications.length,
     notificationsCreated,
     skippedInvalidDates,
