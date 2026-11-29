@@ -225,7 +225,7 @@ export async function runOverdueMonitoringReminderJob(options: { now?: Date; dry
   const notifications = candidates.flatMap((candidate) => candidate.recipientIds.map((userId) => ({
     userId,
     title: "RTP melewati target waktu",
-    body: `Rencana penanganan risiko “${candidate.risk}” telah melewati target ${candidate.targetWaktu} (${candidate.daysOverdue} hari) dan belum memiliki realisasi pemantauan.`,
+    body: `Rencana penanganan risiko “${candidate.risk}” telah melewati target ${candidate.targetWaktu} (${candidate.daysOverdue} hari) dan belum memiliki hasil pemantauan yang selesai atau disetujui.`,
     url: "/pemantauan-risiko",
     dedupeKey: `overdue-rtp:${candidate.planId}:${userId}:${dayBucket}`,
   })));
