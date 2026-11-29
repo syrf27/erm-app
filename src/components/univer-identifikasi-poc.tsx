@@ -411,11 +411,15 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
       const response = await fetch("/api/ai/risk-assist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ description: assistDescription, lists }) });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Gagal membuat saran");
-      const draft = normalizeRiskAssistDraft(result.suggestion ?? {}, lists, assistDescription);
-      setAssistSuggestion(draft);
-      setAssistLikelihood(draft.levelKemungkinan);
-      setAssistImpact(draft.levelDampak);
-      setAssistResponse(draft.responRisiko);
+      try {
+        const draft = normalizeRiskAssistDraft(result.suggestion ?? {}, lists, assistDescription);
+        setAssistSuggestion(draft);
+        setAssistLikelihood(draft.levelKemungkinan);
+        setAssistImpact(draft.levelDampak);
+        setAssistResponse(draft.responRisiko);
+      } catch {
+        throw new Error("Saran AI diterima, tetapi daftar referensi belum bisa dipetakan. Muat ulang halaman lalu coba lagi.");
+      }
     } catch (error: any) { notifications.show({ title: "Asisten AI", message: error.message, color: "red" }); }
     finally { setAssistLoading(false); }
   };

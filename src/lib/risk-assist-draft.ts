@@ -12,13 +12,13 @@ export function findAssistReference(value: unknown, items: AssistReference[]): A
   const raw = String(value ?? "").trim();
   if (!raw) return undefined;
   const id = /^(\d+)(?:\s*:.*)?$/.exec(raw)?.[1];
-  if (id) return items.find((item) => item.id === Number(id));
-  return items.find((item) => item.nama.trim().toLocaleLowerCase("id-ID") === raw.toLocaleLowerCase("id-ID"));
+  if (id) return items.find((item) => item && item.id === Number(id) && typeof item.nama === "string");
+  return items.find((item) => item && typeof item.nama === "string" && item.nama.trim().toLocaleLowerCase("id-ID") === raw.toLocaleLowerCase("id-ID"));
 }
 
 function mentionedReference(description: string, items: AssistReference[]) {
   const text = description.toLocaleLowerCase("id-ID");
-  const matches = items.filter((item) => item.nama.length >= 8 && text.includes(item.nama.toLocaleLowerCase("id-ID")));
+  const matches = items.filter((item) => typeof item?.nama === "string" && item.nama.length >= 8 && text.includes(item.nama.toLocaleLowerCase("id-ID")));
   return matches.length === 1 ? matches[0] : undefined;
 }
 

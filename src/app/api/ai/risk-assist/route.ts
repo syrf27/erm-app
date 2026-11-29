@@ -11,7 +11,7 @@ const GROQ_MODEL = process.env.GROQ_RISK_ASSIST_MODEL || process.env.GROQ_MODEL 
 type Candidate = { id: number; nama: string; sasaranId?: number | null; kegiatanId?: number | null };
 
 function candidateText(items: Candidate[], parent?: "sasaranId" | "kegiatanId") {
-  return items.slice(0, 1000).map((item) => `${item.id}: ${item.nama}${parent && item[parent] ? ` (${parent} ${item[parent]})` : ""}`).join("\n");
+  return items.slice(0, 1000).filter((item) => item && typeof item.nama === "string").map((item) => `${item.id}: ${item.nama}${parent && item[parent] ? ` (${parent} ${item[parent]})` : ""}`).join("\n");
 }
 
 function parseJsonObject(value: string) {
