@@ -471,7 +471,7 @@ export default function PemantauanRisikoPage() {
     try {
       const fd = new FormData();
       fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const res = await fetch("/api/upload", { method: "POST", headers: { "x-upload-purpose": "pemantauan-risiko" }, body: fd });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload?.error || "Gagal upload");
       const updatedDocs = docs.map((doc, docIndex) => docIndex === index ? {

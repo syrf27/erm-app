@@ -18,7 +18,9 @@ export async function POST(
   try {
     const ipAddress = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown";
     const userAgent = request.headers.get("user-agent") || "unknown";
-    const isAllowed = await checkPermission("upload", "create", { ipAddress, userAgent });
+    const isAllowed = await checkPermission("upload", "create", { ipAddress, userAgent }) ||
+      await checkPermission("pemantauan-risiko", "update", { ipAddress, userAgent }) ||
+      await checkPermission("rencana-penanganan", "update", { ipAddress, userAgent });
 
     if (!isAllowed) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
