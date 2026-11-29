@@ -50,6 +50,7 @@ function CallbackContent() {
             role: payload.role,
           })
         )}; path=/; max-age=${60 * 60 * 24 * 30}; samesite=lax`;
+        document.cookie = "auth_revoked=; path=/; max-age=0; samesite=lax";
         localStorage.setItem(PERMISSIONS_STORAGE_KEY, JSON.stringify(payload.permissions || []));
         localStorage.setItem(TOUR_STORAGE_KEY, JSON.stringify(Boolean(payload.tourCompleted)));
         localStorage.setItem(

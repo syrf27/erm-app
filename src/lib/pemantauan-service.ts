@@ -15,6 +15,7 @@ import {
   RISK_CYCLE,
 } from "@/lib/risk-cycle";
 import { DomainError } from "@/lib/risk-register-service";
+import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
 import {
   buildMatrixSnapshot,
   lockRiskForResidual,
@@ -133,6 +134,361 @@ export function validateMonitoringForSubmit(
 export interface Actor {
   email: string;
   name: string;
+}
+
+export interface SubmitMonitoringData {
+  statusPelaksanaan?: string | null;
+  uraianPelaksanaan?: string | null;
+  pekerjaanTertunda?: string | null;
+  realisasiWaktu?: string | null;
+  realisasiOutput?: string | null;
+  keterjadianRisiko?: string | null;
+  efektivitas?: string | null;
+  catatanEfektivitas?: string | null;
+  levelKemungkinanId?: number | null;
+  levelDampakId?: number | null;
+  responRisiko?: string | null;
+  responAlasan?: string | null;
+  targetOutput?: string | null;
+  targetWaktu?: string | null;
+  penanggungJawab?: string | null;
+  dokumens?: { title: string; url: string }[];
+}
+
+export interface SubmitMonitoringParams {
+  monitoringId?: number | null;
+  riskId?: number | null;
+  tahun?: number | null;
+  triwulan?: number | null;
+  expectedVersion?: number | null;
+  actor: Actor;
+  data: SubmitMonitoringData;
+}
+
+export interface SubmitMonitoringResult {
+  monitoring: {
+    id: number;
+    version: number;
+    status: string;
+    tahun: number;
+    triwulan: number;
+    targetWaktu: string | null;
+    targetOutput: string | null;
+    penanggungJawab: string | null;
+    keterjadianRisiko: string | null;
+    realisasiWaktu: string | null;
+    realisasiOutput: string | null;
+    kemungkinanLabel: string | null;
+    dampakLabel: string | null;
+    besaran: number | null;
+    dokumens: { title: string; url: string }[];
+  };
+  created: boolean;
+}
+
+/**
+ * Menyimpan isi formulir dan mengajukannya dalam satu transaksi.
+ *
+ * Sebelumnya klien menyimpan draf lalu memanggil aksi submit secara terpisah,
+ * sehingga kegagalan submit bisa meninggalkan draf yang tidak diinginkan.
+ * Dengan satu transaksi, perubahan hanya tersimpan bila pengajuan berhasil.
+ */
+export async function submitMonitoring(
+  params: SubmitMonitoringParams
+): Promise<SubmitMonitoringResult> {
+  const { actor, data } = params;
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const existing =
+        params.monitoringId != null
+          ? await tx.pemantauanRisiko.findUnique({
+              where: { id: params.monitoringId },
+              include: {
+                dokumens: true,
+                risk: {
+                  include: {
+                    evaluasiRisiko: true,
+                    rencanaPenanganan: true,
+                  },
+                },
+              },
+            })
+          : null;
+
+      if (params.monitoringId != null) {
+        if (!existing) {
+          throw new DomainError("Pemantauan tidak ditemukan.", 404);
+        }
+        if (
+          ![
+            PEMANTAUAN_STATUS.DRAFT,
+            PEMANTAUAN_STATUS.RETURNED,
+          ].includes(existing.status as never)
+        ) {
+          throw new DomainError(
+            "Hanya draf/dikembalikan yang dapat diajukan.",
+            409
+          );
+        }
+        if (
+          params.expectedVersion != null &&
+          params.expectedVersion !== existing.version
+        ) {
+          throw new DomainError(
+            "Versi data sudah berubah. Muat ulang sebelum melanjutkan.",
+            409,
+            { code: "VERSION_CONFLICT" }
+          );
+        }
+      } else if (
+        params.riskId == null ||
+        params.tahun == null ||
+        params.triwulan == null
+      ) {
+        throw new DomainError("Risiko dan periode wajib diisi.", 400);
+      }
+
+      const riskId = existing?.riskId ?? (params.riskId as number);
+      const tahun = existing?.tahun ?? (params.tahun as number);
+      const triwulan = existing?.triwulan ?? (params.triwulan as number);
+
+      const risk =
+        existing?.risk ??
+        (await tx.identifikasiRisiko.findUnique({
+          where: { id: riskId },
+          include: {
+            evaluasiRisiko: true,
+            rencanaPenanganan: true,
+          },
+        }));
+      if (!risk || risk.archivedAt) {
+        throw new DomainError("Risiko tidak ditemukan.", 404);
+      }
+      if (risk.statusSiklus !== RISK_CYCLE.ACTIVE) {
+        throw new DomainError("Risiko tidak berada pada siklus aktif.", 409);
+      }
+      if (!risk.rencanaPenanganan) {
+        throw new DomainError(
+          "Risiko belum memiliki RTP sehingga tidak dapat dipantau.",
+          400
+        );
+      }
+
+      if (!existing) {
+        const duplicate = await tx.pemantauanRisiko.findFirst({
+          where: { riskId, tahun, triwulan },
+          orderBy: { revision: "desc" },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new DomainError(
+            "Pemantauan periode ini sudah ada. Muat ulang untuk mengedit.",
+            409,
+            { code: "ALREADY_EXISTS", monitoringId: duplicate.id }
+          );
+        }
+      }
+
+      const levelKemungkinanId = data.levelKemungkinanId ?? null;
+      const levelDampakId = data.levelDampakId ?? null;
+      const snapshot = await buildMonitoringSnapshot(tx, {
+        levelKemungkinanId,
+        levelDampakId,
+        kategoriRisikoId: risk.kategoriRisikoId,
+      });
+      const { levelRisikoId: _levelRisikoId, ...snapshotData } = snapshot;
+
+      // Deteksi perubahan konfigurasi matriks hanya saat level yang dikirim
+      // sama dengan level tersimpan; jika pengguna mengubah level, snapshot
+      // baru memang boleh berbeda.
+      if (
+        existing &&
+        existing.besaran != null &&
+        snapshot.besaran != null &&
+        existing.levelKemungkinanId === levelKemungkinanId &&
+        existing.levelDampakId === levelDampakId &&
+        snapshot.besaran !== existing.besaran
+      ) {
+        throw new DomainError(
+          "Matriks risiko berubah sejak draf terakhir disimpan. Tinjau ulang nilai resmi sebelum mengajukan.",
+          409,
+          { code: "MATRIX_CHANGED" }
+        );
+      }
+
+      const errors = validateMonitoringForSubmit(
+        {
+          realisasiWaktu: data.realisasiWaktu ?? null,
+          realisasiOutput: data.realisasiOutput ?? null,
+          keterjadianRisiko: data.keterjadianRisiko ?? null,
+          levelKemungkinanId,
+          levelDampakId,
+        },
+        {
+          assessmentOk: snapshot.besaran != null,
+          selera: snapshot.seleraSnapshot,
+          documentCount: data.dokumens?.length ?? 0,
+          baselineRespon: risk.evaluasiRisiko?.responRisiko,
+          responAlasan: data.responAlasan ?? existing?.responAlasan ?? null,
+        }
+      );
+      if (errors.length > 0) {
+        throw new DomainError("Data pemantauan belum lengkap.", 400, errors);
+      }
+
+      const acuan = risk.evaluasiRisiko
+        ? await resolveAssessmentFromDb(
+            tx as never,
+            risk.evaluasiRisiko.residualLevelKemungkinanId,
+            risk.evaluasiRisiko.residualLevelDampakId
+          )
+        : null;
+      const harapan = await resolveAssessmentFromDb(
+        tx as never,
+        risk.rencanaPenanganan.targetResidualLevelKemungkinanId,
+        risk.rencanaPenanganan.targetResidualLevelDampakId
+      );
+
+      const reviewStillMatches = !!existing?.aiReviewBasis && existing.aiReviewBasis === evidenceReviewBasis({
+        targetOutput: data.targetOutput ?? existing?.targetOutput ?? risk.rencanaPenanganan.targetOutput,
+        targetWaktu: data.targetWaktu ?? existing?.targetWaktu ?? risk.rencanaPenanganan.targetWaktu,
+        realisasiOutput: data.realisasiOutput ?? null,
+        dokumens: data.dokumens ?? [],
+      });
+
+      const commonData = {
+        targetOutput: existing
+          ? data.targetOutput ?? existing.targetOutput
+          : data.targetOutput ?? risk.rencanaPenanganan.targetOutput,
+        targetWaktu: existing
+          ? data.targetWaktu ?? existing.targetWaktu
+          : data.targetWaktu ?? risk.rencanaPenanganan.targetWaktu,
+        penanggungJawab: existing
+          ? data.penanggungJawab ?? existing.penanggungJawab
+          : data.penanggungJawab ?? risk.rencanaPenanganan.penanggungJawab,
+        statusPelaksanaan:
+          data.statusPelaksanaan ?? existing?.statusPelaksanaan ?? null,
+        uraianPelaksanaan:
+          data.uraianPelaksanaan ?? existing?.uraianPelaksanaan ?? null,
+        pekerjaanTertunda:
+          data.pekerjaanTertunda ?? existing?.pekerjaanTertunda ?? null,
+        realisasiWaktu: data.realisasiWaktu ?? null,
+        realisasiOutput: data.realisasiOutput ?? null,
+        aiEvidenceReview: reviewStillMatches ? existing?.aiEvidenceReview : null,
+        aiReviewBasis: reviewStillMatches ? existing?.aiReviewBasis : null,
+        aiReviewedAt: reviewStillMatches ? existing?.aiReviewedAt : null,
+        keterjadianRisiko: data.keterjadianRisiko ?? null,
+        efektivitas: data.efektivitas ?? existing?.efektivitas ?? null,
+        catatanEfektivitas:
+          data.catatanEfektivitas ?? existing?.catatanEfektivitas ?? null,
+        levelKemungkinanId,
+        levelDampakId,
+        ...snapshotData,
+        residualAcuan:
+          existing?.residualAcuan ?? acuan?.besaran ?? null,
+        residualHarapan:
+          existing?.residualHarapan ?? harapan?.besaran ?? null,
+        responRisiko:
+          data.responRisiko ??
+          existing?.responRisiko ??
+          risk.evaluasiRisiko?.responRisiko ??
+          null,
+        responAlasan: data.responAlasan ?? existing?.responAlasan ?? null,
+        status: PEMANTAUAN_STATUS.SUBMITTED,
+        submittedBy: actor.name || actor.email,
+        submittedAt: new Date(),
+      };
+
+      if (existing) {
+        const claimed = await tx.pemantauanRisiko.updateMany({
+          where: {
+            id: existing.id,
+            version: existing.version,
+            status: {
+              in: [PEMANTAUAN_STATUS.DRAFT, PEMANTAUAN_STATUS.RETURNED],
+            },
+          },
+          data: {
+            ...commonData,
+            version: { increment: 1 },
+          },
+        });
+        if (claimed.count === 0) {
+          throw new DomainError(
+            "Status atau versi pemantauan sudah berubah. Muat ulang.",
+            409,
+            { code: "VERSION_CONFLICT" }
+          );
+        }
+
+        await tx.pemantauanDokumen.deleteMany({
+          where: { pemantauanId: existing.id },
+        });
+        if (data.dokumens?.length) {
+          await tx.pemantauanDokumen.createMany({
+            data: data.dokumens.map((doc) => ({
+              pemantauanId: existing.id,
+              title: doc.title,
+              url: doc.url,
+              uploadedBy: actor.name || actor.email,
+            })),
+          });
+        }
+
+        const monitoring = await tx.pemantauanRisiko.findUniqueOrThrow({
+          where: { id: existing.id },
+          include: { dokumens: true },
+        });
+        return { monitoring, created: false };
+      }
+
+      const monitoring = await tx.pemantauanRisiko.create({
+        data: {
+          riskId,
+          tahun,
+          triwulan,
+          revision: 1,
+          createdBy: actor.name || actor.email,
+          rtpId: risk.rencanaPenanganan.id,
+          rtpSnapshot: {
+            id: risk.rencanaPenanganan.id,
+            uraian: risk.rencanaPenanganan.rencanaTidakPenanganan,
+            targetOutput: risk.rencanaPenanganan.targetOutput,
+            targetWaktu: risk.rencanaPenanganan.targetWaktu,
+            penanggungJawab: risk.rencanaPenanganan.penanggungJawab,
+          } as Prisma.InputJsonValue,
+          ...commonData,
+          dokumens: data.dokumens?.length
+            ? {
+                create: data.dokumens.map((doc) => ({
+                  title: doc.title,
+                  url: doc.url,
+                  uploadedBy: actor.name || actor.email,
+                })),
+              }
+            : undefined,
+        },
+        include: { dokumens: true },
+      });
+      return { monitoring, created: true };
+    });
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      (error as { code?: string }).code === "P2002"
+    ) {
+      throw new DomainError(
+        "Pemantauan periode ini sudah ada. Muat ulang untuk mengedit.",
+        409,
+        { code: "ALREADY_EXISTS" }
+      );
+    }
+    throw error;
+  }
 }
 
 export type ReconciliationDecision =

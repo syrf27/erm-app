@@ -2,6 +2,9 @@ import { authProviderServer } from "@providers/auth-provider/auth-provider.serve
 import { redirect } from "next/navigation";
 import { GojagsLoginPage } from "@/components/gojags-login-page";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const DEFAULT_GOJAGS_AUTH_BASE_URL = "https://gojags-api.bps.go.id/auth";
 
 export default async function Login() {

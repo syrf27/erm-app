@@ -148,6 +148,9 @@ export async function POST(request: NextRequest) {
       maxAge: 60 * 60 * 24 * 30,
       sameSite: "lax",
     });
+    response.cookies.set("auth_revoked", "", {
+      path: "/", maxAge: 0, expires: new Date(0), sameSite: "lax",
+    });
 
     return response;
   } catch (error) {

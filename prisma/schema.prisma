@@ -596,6 +596,9 @@ model PemantauanRisiko {
   pekerjaanTertunda      String?
   realisasiWaktu         String?
   realisasiOutput        String?
+  aiEvidenceReview       String?                @db.Text
+  aiReviewBasis          String?                @db.Text
+  aiReviewedAt           DateTime?
   keterjadianRisiko      String?
   efektivitas            String?
   catatanEfektivitas     String?

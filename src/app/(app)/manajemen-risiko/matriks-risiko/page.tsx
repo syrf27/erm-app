@@ -653,15 +653,6 @@ export default function MatriksRisikoPage() {
           </Text>
         </Stack>
         <Group gap="xs">
-          <SegmentedControl
-            size="xs"
-            value={matrixMode}
-            onChange={(value) => setMatrixMode(value as "current" | "history")}
-            data={[
-              { label: "Terkini", value: "current" },
-              { label: "Historis", value: "history" },
-            ]}
-          />
           <Button
             variant="light"
             leftSection={<IconDownload size={16} />}
@@ -1084,12 +1075,12 @@ export default function MatriksRisikoPage() {
                           )}
                           <Grid gutter="xs">
                             <Grid.Col span={6}>
-                              <Card withBorder padding="xs" radius="sm" bg="var(--mantine-color-default-hover)" style={{ padding: 6 }}>
-                                <Text size="9px" fw={700} c="dimmed">AKTUAL (A)</Text>
+                              <Card withBorder padding="xs" radius="sm" bg="var(--mantine-color-default-hover)" style={{ padding: 6, color: "var(--mantine-color-text)" }}>
+                                <Text size="9px" fw={700} c="var(--mantine-color-text)">AKTUAL (A)</Text>
                                 {risk.aktual ? (
                                   <Group gap={6} mt={2}>
-                                    <Text size="xs" fw={700} c="blue">{risk.aktual.besaran ?? "–"}</Text>
-                                    <Badge color={risk.aktual.warna} size="9px" style={{ fontSize: "8px" }}>
+                                    <Text size="xs" fw={800} c="var(--mantine-color-text)">{risk.aktual.besaran ?? "–"}</Text>
+                                    <Badge variant="outline" color={risk.aktual.warna} size="9px" style={{ color: "var(--mantine-color-text)", fontSize: "8px", fontWeight: 700 }}>
                                       {risk.aktual.level}
                                     </Badge>
                                   </Group>
@@ -1099,12 +1090,12 @@ export default function MatriksRisikoPage() {
                               </Card>
                             </Grid.Col>
                             <Grid.Col span={6}>
-                              <Card withBorder padding="xs" radius="sm" bg="var(--mantine-color-default-hover)" style={{ padding: 6 }}>
-                                <Text size="9px" fw={700} c="dimmed">RESIDUAL (R)</Text>
+                              <Card withBorder padding="xs" radius="sm" bg="var(--mantine-color-default-hover)" style={{ padding: 6, color: "var(--mantine-color-text)" }}>
+                                <Text size="9px" fw={700} c="var(--mantine-color-text)">RESIDUAL (R)</Text>
                                 {risk.residual ? (
                                   <Group gap={6} mt={2}>
-                                    <Text size="xs" fw={700} c="green">{risk.residual.besaran ?? "–"}</Text>
-                                    <Badge color={risk.residual.warna} size="9px" style={{ fontSize: "8px" }}>
+                                    <Text size="xs" fw={800} c="var(--mantine-color-text)">{risk.residual.besaran ?? "–"}</Text>
+                                    <Badge variant="outline" color={risk.residual.warna} size="9px" style={{ color: "var(--mantine-color-text)", fontSize: "8px", fontWeight: 700 }}>
                                       {risk.residual.level}
                                     </Badge>
                                   </Group>
@@ -1126,8 +1117,15 @@ export default function MatriksRisikoPage() {
             </Card>
 
             {/* List Table of All Risks */}
-            <Card withBorder padding="xs" radius="md">
-              <Title order={6} p="xs">Daftar Risiko Teridentifikasi</Title>
+            <Card
+              withBorder
+              padding="xs"
+              radius="md"
+              style={{ color: "var(--mantine-color-text)" }}
+            >
+              <Title order={6} p="xs" c="var(--mantine-color-text)">
+                Daftar Risiko Teridentifikasi
+              </Title>
               <TextInput
                 placeholder="Cari risiko..."
                 size="xs"
@@ -1136,7 +1134,14 @@ export default function MatriksRisikoPage() {
                 mb="xs"
                 mx="xs"
               />
-              <Table highlightOnHover style={{ cursor: "pointer", fontSize: 11 }}>
+              <Table
+                highlightOnHover
+                style={{
+                  cursor: "pointer",
+                  fontSize: 11,
+                  color: "var(--mantine-color-text)",
+                }}
+              >
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th w={40}></Table.Th>
@@ -1175,14 +1180,18 @@ export default function MatriksRisikoPage() {
                         </Table.Td>
                         <Table.Td>
                           {r.aktual ? (
-                            <Badge color={r.aktual.warna} size="xs">{r.aktual.besaran}</Badge>
+                            <Badge variant="outline" color={r.aktual.warna} size="xs" style={{ color: "var(--mantine-color-text)", fontWeight: 700 }}>
+                              {r.aktual.besaran ?? "–"}
+                            </Badge>
                           ) : (
                             <Text size="xs" c="dimmed">-</Text>
                           )}
                         </Table.Td>
                         <Table.Td>
                           {r.residual ? (
-                            <Badge color={r.residual.warna} size="xs">{r.residual.besaran}</Badge>
+                            <Badge variant="outline" color={r.residual.warna} size="xs" style={{ color: "var(--mantine-color-text)", fontWeight: 700 }}>
+                              {r.residual.besaran ?? "–"}
+                            </Badge>
                           ) : (
                             <Text size="xs" c="dimmed">-</Text>
                           )}

@@ -368,6 +368,15 @@ export const savePemantauanPatchSchema = savePemantauanSchema.extend({
   version: z.number().int().nonnegative(),
 });
 
+// Simpan + ajukan dalam satu transaksi. `monitoringId` dipakai saat memperbarui
+// draf/dikembalikan; tanpa `monitoringId` data dibuat langsung sebagai diajukan.
+export const submitPemantauanSchema = savePemantauanSchema.extend({
+  monitoringId: optionalPositiveInt.nullable(),
+  riskId: optionalPositiveInt.nullable(),
+  tahun: z.number().int().min(2020).max(2100).optional().nullable(),
+  triwulan: z.number().int().min(1).max(4).optional().nullable(),
+});
+
 export const monitoringActionSchema = z.object({
   action: z.enum(["submit", "return", "finalize", "revise", "cancel-obligation"]),
   version: z.number().int().nonnegative().optional(),

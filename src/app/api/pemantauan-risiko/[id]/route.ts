@@ -32,6 +32,7 @@ import {
   savePemantauanPatchSchema,
 } from "@/lib/validators";
 import { DomainError } from "@/lib/risk-register-service";
+import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
 
 async function getActor() {
   const cookieStore = await cookies();
@@ -245,6 +246,12 @@ export async function PATCH(
       monitoring.risk.rencanaPenanganan?.targetResidualLevelKemungkinanId,
       monitoring.risk.rencanaPenanganan?.targetResidualLevelDampakId
     );
+    const reviewStillMatches = monitoring.aiReviewBasis === evidenceReviewBasis({
+      targetOutput: input.targetOutput ?? monitoring.targetOutput,
+      targetWaktu: input.targetWaktu ?? monitoring.targetWaktu,
+      realisasiOutput: input.realisasiOutput ?? null,
+      dokumens: input.dokumens ?? [],
+    });
 
     const updated = await prisma.$transaction(async (tx) => {
       // Klaim baris terlebih dahulu dengan versi + status yang diharapkan.
@@ -265,6 +272,9 @@ export async function PATCH(
           pekerjaanTertunda: input.pekerjaanTertunda ?? monitoring.pekerjaanTertunda,
           realisasiWaktu: input.realisasiWaktu ?? null,
           realisasiOutput: input.realisasiOutput ?? null,
+          aiEvidenceReview: reviewStillMatches ? monitoring.aiEvidenceReview : null,
+          aiReviewBasis: reviewStillMatches ? monitoring.aiReviewBasis : null,
+          aiReviewedAt: reviewStillMatches ? monitoring.aiReviewedAt : null,
           keterjadianRisiko: input.keterjadianRisiko ?? null,
           efektivitas: input.efektivitas ?? monitoring.efektivitas,
           catatanEfektivitas: input.catatanEfektivitas ?? monitoring.catatanEfektivitas,

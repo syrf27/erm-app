@@ -22,6 +22,7 @@ function setSession(user: {
     expires: 30,
     path: "/",
   });
+  Cookies.remove("auth_revoked", { path: "/" });
 
   try {
     localStorage.setItem(PERMISSIONS_STORAGE_KEY, JSON.stringify(user.permissions || []));
@@ -103,10 +104,19 @@ export const authProviderClient: AuthProvider = {
     };
   },
   logout: async () => {
+    const response = await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "include",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw new Error("Gagal mengakhiri sesi. Silakan coba lagi.");
+    }
     clearSession();
+    // A full navigation discards cached protected pages from the client router.
+    window.location.replace("/login");
     return {
       success: true,
-      redirectTo: "/login",
     };
   },
   check: async () => {

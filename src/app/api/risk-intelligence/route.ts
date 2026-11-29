@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { detectRiskSignals } from "@/lib/risk-intelligence";
 import { safePlainText } from "@/lib/ai-text";
 import { extractManagedEvidence } from "@/lib/risk-evidence-text";
+import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,18 +76,31 @@ export async function POST(request: NextRequest) {
     if (!await checkPermission("pemantauan-risiko", "read") && !await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });
     const riskId = Number(body.riskId);
     if (!Number.isInteger(riskId) || riskId <= 0) return NextResponse.json({ error: "Risk ID tidak valid" }, { status: 400 });
-    const risk = await prisma.identifikasiRisiko.findFirst({ where: mergeRiskTeamWhere("identifikasi-risiko", { id: riskId }, ctx), select: { risiko: true, rencanaPenanganan: { select: { targetOutput: true, targetWaktu: true } } } });
+    const risk = await prisma.identifikasiRisiko.findFirst({ where: { id: riskId }, select: { risiko: true, rencanaPenanganan: { select: { targetOutput: true, targetWaktu: true } } } });
     if (!risk) return NextResponse.json({ error: "Risiko tidak ditemukan" }, { status: 404 });
     const monitoringId = Number(body.monitoringId);
-    const stored = Number.isInteger(monitoringId) && monitoringId > 0 ? await prisma.pemantauanRisiko.findFirst({ where: { id: monitoringId, riskId }, select: { dokumens: { select: { id: true, title: true, url: true }, take: 5 } } }) : null;
-    const extracted = await Promise.all((stored?.dokumens ?? []).map(async (doc) => ({ id: doc.id, title: doc.title, ...(await extractManagedEvidence(doc.url)) })));
-    const unsaved = Array.isArray(body.evidence) ? await Promise.all(body.evidence.slice(0, 10).map(async (d: { title?: unknown; url?: unknown }) => {
+    const stored = Number.isInteger(monitoringId) && monitoringId > 0 ? await prisma.pemantauanRisiko.findFirst({ where: { id: monitoringId, riskId }, select: { id: true, status: true, targetOutput: true, targetWaktu: true, realisasiOutput: true, dokumens: { select: { id: true, title: true, url: true } } } }) : null;
+    if (Number.isInteger(monitoringId) && monitoringId > 0 && !stored) return NextResponse.json({ error: "Pemantauan tidak ditemukan" }, { status: 404 });
+    const extracted = await Promise.all((stored?.dokumens ?? []).slice(0, 10).map(async (doc) => ({ id: doc.id, title: doc.title, ...(await extractManagedEvidence(doc.url)) })));
+    const unsaved = !stored && Array.isArray(body.evidence) ? await Promise.all(body.evidence.slice(0, 10).map(async (d: { title?: unknown; url?: unknown }) => {
       const title = safePlainText(d?.title, 200);
       const url = typeof d?.url === "string" ? d.url : "";
       return { title, ...(url ? await extractManagedEvidence(url) : { status: "Belum diunggah; isi belum dapat ditelaah", text: "" }) };
     })) : [];
-    const facts = { risk: risk.risiko, target: risk.rencanaPenanganan, realization: safePlainText(body.realisasiOutput, 3000), evidence: [...extracted, ...unsaved] };
-    return NextResponse.json({ ...(await suggest("Telaah kesesuaian target output dan realisasi. Gunakan hanya teks bukti yang terbaca; metadata tidak membuktikan isi dokumen. Sebutkan kekurangan dan apa yang perlu diverifikasi sebelum pengajuan. Nyatakan secara eksplisit bila kesesuaian belum dapat dipastikan.", facts)), evidenceStatus: [...extracted, ...unsaved].map(({ title, status }) => ({ title, status })) });
+    const evidence = [...extracted, ...unsaved];
+    const facts = { risk: risk.risiko, target: stored ? { targetOutput: stored.targetOutput, targetWaktu: stored.targetWaktu } : risk.rencanaPenanganan, realization: stored?.realisasiOutput ?? safePlainText(body.realisasiOutput, 3000), evidence };
+    const result = await suggest("Telaah kesesuaian target output dan realisasi. Gunakan hanya teks bukti yang terbaca; metadata tidak membuktikan isi dokumen. Sebutkan kekurangan dan apa yang perlu diverifikasi sebelum pengajuan. Nyatakan secara eksplisit bila kesesuaian belum dapat dipastikan.", facts);
+    const evidenceStatus = evidence.map(({ title, status }) => ({ title, status }));
+    const statusText = evidenceStatus.map(({ title, status }) => `• ${title}: ${status}`).join("\n");
+    const reviewText = `${result.text}${statusText ? `\n\nStatus pembacaan bukti:\n${statusText}` : ""}`;
+    if (result.available && stored && ["DRAFT", "RETURNED", "SUBMITTED"].includes(stored.status) && await checkPermission("pemantauan-risiko", "update")) {
+      const basis = evidenceReviewBasis({ targetOutput: stored.targetOutput, targetWaktu: stored.targetWaktu, realisasiOutput: stored.realisasiOutput, dokumens: stored.dokumens });
+      const current = await prisma.pemantauanRisiko.findUnique({ where: { id: stored.id }, select: { targetOutput: true, targetWaktu: true, realisasiOutput: true, dokumens: { select: { title: true, url: true } } } });
+      if (current && basis === evidenceReviewBasis(current)) {
+        await prisma.pemantauanRisiko.updateMany({ where: { id: stored.id, status: { in: ["DRAFT", "RETURNED", "SUBMITTED"] } }, data: { aiEvidenceReview: reviewText, aiReviewBasis: basis, aiReviewedAt: new Date() } });
+      }
+    }
+    return NextResponse.json({ ...result, reviewText, evidenceStatus });
   }
   return NextResponse.json({ error: "Aksi tidak dikenal" }, { status: 400 });
 }

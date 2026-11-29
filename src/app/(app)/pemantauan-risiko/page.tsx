@@ -227,6 +227,7 @@ export default function PemantauanRisikoPage() {
         const m = payload.monitoring;
         setMonitoringId(m.id);
         setVersion(m.version);
+        setIntelligenceReview(m.aiEvidenceReview ?? "");
         setHistory(payload.history ?? []);
         setEvents(payload.events ?? []);
         setForm({
@@ -265,13 +266,13 @@ export default function PemantauanRisikoPage() {
         String(selected?.monitoring?.status ?? "")
       ));
 
-  const payloadBody = () => ({
+  const payloadBody = (evidenceDocs: DocForm[] = docs) => ({
     realisasiWaktu: form.realisasiWaktu || null,
     realisasiOutput: form.realisasiOutput || null,
     keterjadianRisiko: form.keterjadianRisiko || null,
     levelKemungkinanId: form.levelKemungkinanId ? Number(form.levelKemungkinanId) : null,
     levelDampakId: form.levelDampakId ? Number(form.levelDampakId) : null,
-    dokumens: docs
+    dokumens: evidenceDocs
       .filter((doc) => doc.url.trim())
       .map((doc) => ({ title: doc.title.trim() || "Bukti Dukung", url: doc.url.trim() })),
   });
@@ -282,22 +283,24 @@ export default function PemantauanRisikoPage() {
     setReviewLoading(true);
     setIntelligenceReview("");
     try {
+      // Persist the evidence as a draft first, so the review can be attached to
+      // the same monitoring revision and recovered by both user and admin.
+      const saved = selected.monitoring?.status === "SUBMITTED" && monitoringId
+        ? { id: monitoringId, version }
+        : await saveDraft(evidenceDocs, true);
+      if (!saved || request !== reviewRequest.current) return;
       const response = await fetch("/api/risk-intelligence", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "evidence", riskId: selected.riskId, monitoringId,
-          realisasiOutput: form.realisasiOutput,
-          evidence: evidenceDocs.filter((doc) => !doc.id).map((doc) => ({ title: doc.title, url: doc.url })),
+          action: "evidence", riskId: selected.riskId, monitoringId: saved.id,
         }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Gagal menelaah bukti");
+      if (!result.available) throw new Error(result.text || "Layanan AI tidak tersedia");
       if (request !== reviewRequest.current) return;
-      const statuses = Array.isArray(result.evidenceStatus)
-        ? result.evidenceStatus.map((item: { title: string; status: string }) => `• ${item.title}: ${item.status}`).join("\n")
-        : "";
-      setIntelligenceReview(`${result.text}${statuses ? `\n\nStatus pembacaan bukti:\n${statuses}` : ""}`);
+      setIntelligenceReview(result.reviewText || result.text);
     } catch (cause) {
       if (request === reviewRequest.current) notifications.show({ title: "Telaah tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" });
     } finally {
@@ -305,7 +308,7 @@ export default function PemantauanRisikoPage() {
     }
   };
 
-  const saveDraft = async (): Promise<{ id: number; version: number } | null> => {
+  const saveDraft = async (evidenceDocs: DocForm[] = docs, silent = false): Promise<{ id: number; version: number } | null> => {
     if (!selected) return null;
     setSaving(true);
     try {
@@ -316,7 +319,7 @@ export default function PemantauanRisikoPage() {
           method: isCreate ? "POST" : "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            ...payloadBody(),
+            ...payloadBody(evidenceDocs),
             ...(isCreate
               ? { riskId: selected.riskId, tahun, triwulan }
               : { version }),
@@ -332,7 +335,8 @@ export default function PemantauanRisikoPage() {
       }
       setMonitoringId(payload.id);
       setVersion(payload.version);
-      notifications.show({ title: "Tersimpan", message: "Draf pemantauan tersimpan", color: "green" });
+      setSelected((current) => current ? { ...current, monitoring: { ...current.monitoring, id: payload.id, status: "DRAFT", version: payload.version } } : current);
+      if (!silent) notifications.show({ title: "Tersimpan", message: "Draf pemantauan tersimpan", color: "green" });
       await load();
       return { id: payload.id as number, version: payload.version as number };
     } catch (e: any) {
@@ -375,7 +379,7 @@ export default function PemantauanRisikoPage() {
   };
 
   const submit = () => {
-    if (!selected || submitPending.current) return;
+    if (!selected || submitPending.current || reviewLoading || uploading || saving) return;
     const requestBody = {
       ...payloadBody(),
       monitoringId,
@@ -853,12 +857,12 @@ export default function PemantauanRisikoPage() {
             description="Tulis satu atau beberapa hasil. Gunakan baris baru, tanda •, atau nomor untuk membuat daftar."
             placeholder={"1. Hasil pertama\n2. Hasil berikutnya"}
             value={form.realisasiOutput}
-            onChange={(e) => setForm({ ...form, realisasiOutput: e.currentTarget.value })}
+            onChange={(e) => { setIntelligenceReview(""); setForm({ ...form, realisasiOutput: e.currentTarget.value }); }}
             minRows={3}
             autosize
             disabled={!canEdit}
           />
-          {selected && canEdit && <Group align="center"><Button variant="light" loading={reviewLoading} onClick={() => void reviewEvidence()}>Telaah ulang target dan realisasi dengan AI</Button><Text size="xs" c="dimmed">Bukti yang diunggah ditelaah otomatis; keputusan tetap pada verifikator.</Text></Group>}
+          {selected && (canEdit || selected.monitoring?.status === "SUBMITTED") && <Group align="center"><Button variant="light" loading={reviewLoading} disabled={uploading || saving} onClick={() => void reviewEvidence()}>{intelligenceReview ? "Telaah ulang target dan realisasi dengan AI" : "Telaah target dan bukti dengan AI"}</Button><Text size="xs" c="dimmed">Bukti yang diunggah ditelaah otomatis; keputusan tetap pada verifikator.</Text></Group>}
           {reviewLoading && <Alert color="blue" title="Menelaah bukti pendukung"><Group gap="xs"><Loader size="xs" /><Text size="sm">Membaca berkas dan membandingkannya dengan target serta realisasi...</Text></Group></Alert>}
           {intelligenceReview && <Alert color="blue" title="Telaah awal AI"><AiFormattedText text={intelligenceReview} /></Alert>}
 
@@ -868,10 +872,10 @@ export default function PemantauanRisikoPage() {
               <Card key={idx} withBorder padding="sm">
                 <Group justify="space-between" mb={6}>
                   <Text size="xs" fw={700} c="dimmed">Bukti pendukung #{idx + 1} · {doc.kind === "link" ? "Tautan" : "Berkas"}</Text>
-                  <Button size="compact-xs" variant="subtle" color="red" disabled={!canEdit} onClick={() => setDocs((p) => p.filter((_, i) => i !== idx))}>Hapus</Button>
+                  <Button size="compact-xs" variant="subtle" color="red" disabled={!canEdit} onClick={() => { setIntelligenceReview(""); setDocs((p) => p.filter((_, i) => i !== idx)); }}>Hapus</Button>
                 </Group>
-                <TextInput label="Judul" value={doc.title} onChange={(e) => { const v = e.currentTarget.value; setDocs((p) => p.map((d, i) => i === idx ? { ...d, title: v } : d)); }} disabled={!canEdit} />
-                {doc.kind === "link" ? <TextInput mt="xs" label="URL" value={doc.url} onChange={(e) => { const v = e.currentTarget.value; setDocs((p) => p.map((d, i) => i === idx ? { ...d, url: v } : d)); }} disabled={!canEdit} /> : <Stack mt="xs" gap={4}>
+                <TextInput label="Judul" value={doc.title} onChange={(e) => { const v = e.currentTarget.value; setIntelligenceReview(""); setDocs((p) => p.map((d, i) => i === idx ? { ...d, title: v } : d)); }} disabled={!canEdit} />
+                {doc.kind === "link" ? <TextInput mt="xs" label="URL" value={doc.url} onChange={(e) => { const v = e.currentTarget.value; setIntelligenceReview(""); setDocs((p) => p.map((d, i) => i === idx ? { ...d, url: v } : d)); }} disabled={!canEdit} /> : <Stack mt="xs" gap={4}>
                   {canEdit && <FileDropUpload size="sm" loading={uploading} currentFileName={doc.uploadedName || undefined} onFileSelect={(file) => uploadDoc(file, idx)} />}
                   {doc.url && <Text size="xs" component="a" href={getSafeDocumentHref(doc.url) ?? undefined} target="_blank" rel="noopener noreferrer" c="blue"><IconFileText size={12} /> {doc.uploadedName || "Buka dokumen"} <IconExternalLink size={10} /></Text>}
                 </Stack>}
@@ -1017,7 +1021,7 @@ export default function PemantauanRisikoPage() {
               <Button variant="default" onClick={() => setOpened(false)}>Tutup</Button>
               {canEdit && (
                 <>
-                  <Button loading={saving} disabled={pendingSubmit} onClick={submit}>Ajukan</Button>
+                  <Button loading={saving} disabled={pendingSubmit || reviewLoading || uploading} onClick={submit}>Ajukan</Button>
                 </>
               )}
             </Group>
