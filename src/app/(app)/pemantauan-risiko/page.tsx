@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGetIdentity, useList } from "@refinedev/core";
 import {
   ActionIcon,
@@ -117,6 +117,7 @@ export default function PemantauanRisikoPage() {
   const [docs, setDocs] = useState<DocForm[]>([]);
   const [intelligenceReview, setIntelligenceReview] = useState("");
   const [reviewLoading, setReviewLoading] = useState(false);
+  const reviewRequest = useRef(0);
   const [rtpSuggestion, setRtpSuggestion] = useState("");
   const [evidenceSource, setEvidenceSource] = useState<"link" | "file" | "office" | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -197,6 +198,8 @@ export default function PemantauanRisikoPage() {
   }, [load]);
 
   const openForm = async (row: MonitoringRow) => {
+    reviewRequest.current++;
+    setReviewLoading(false);
     setSelected(row);
     setIntelligenceReview("");
     setRtpSuggestion("");
@@ -263,6 +266,35 @@ export default function PemantauanRisikoPage() {
       .filter((doc) => doc.url.trim())
       .map((doc) => ({ title: doc.title.trim() || "Bukti Dukung", url: doc.url.trim() })),
   });
+
+  const reviewEvidence = async (evidenceDocs: DocForm[] = docs) => {
+    if (!selected) return;
+    const request = ++reviewRequest.current;
+    setReviewLoading(true);
+    setIntelligenceReview("");
+    try {
+      const response = await fetch("/api/risk-intelligence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "evidence", riskId: selected.riskId, monitoringId,
+          realisasiOutput: form.realisasiOutput,
+          evidence: evidenceDocs.filter((doc) => !doc.id).map((doc) => ({ title: doc.title, url: doc.url })),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Gagal menelaah bukti");
+      if (request !== reviewRequest.current) return;
+      const statuses = Array.isArray(result.evidenceStatus)
+        ? result.evidenceStatus.map((item: { title: string; status: string }) => `• ${item.title}: ${item.status}`).join("\n")
+        : "";
+      setIntelligenceReview(`${result.text}${statuses ? `\n\nStatus pembacaan bukti:\n${statuses}` : ""}`);
+    } catch (cause) {
+      if (request === reviewRequest.current) notifications.show({ title: "Telaah tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" });
+    } finally {
+      if (request === reviewRequest.current) setReviewLoading(false);
+    }
+  };
 
   const saveDraft = async (): Promise<{ id: number; version: number } | null> => {
     if (!selected) return null;
@@ -442,16 +474,15 @@ export default function PemantauanRisikoPage() {
       const res = await fetch("/api/upload", { method: "POST", body: fd });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload?.error || "Gagal upload");
-      setDocs((prev) => {
-        const next = [...prev];
-        next[index] = {
-          ...next[index],
-          title: next[index].title || payload.filename,
+      const updatedDocs = docs.map((doc, docIndex) => docIndex === index ? {
+          ...doc,
+          id: undefined,
+          title: doc.title || payload.filename,
           url: payload.url,
           uploadedName: payload.filename,
-        };
-        return next;
-      });
+        } : doc);
+      setDocs(updatedDocs);
+      void reviewEvidence(updatedDocs);
     } catch (e: any) {
       notifications.show({ title: "Gagal upload", message: e?.message ?? "Gagal upload", color: "red" });
     } finally {
@@ -489,7 +520,9 @@ export default function PemantauanRisikoPage() {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(payload?.error || "Gagal mengambil presensi dari GOJAGS Office");
-      setDocs((prev) => [...prev, { title: payload.title || title, url: payload.url, uploadedName: payload.filename || `${title}.pdf`, kind: "file" }]);
+      const updatedDocs: DocForm[] = [...docs, { title: payload.title || title, url: payload.url, uploadedName: payload.filename || `${title}.pdf`, kind: "file" }];
+      setDocs(updatedDocs);
+      void reviewEvidence(updatedDocs);
       notifications.show({ title: "Presensi ditambahkan", message: "PDF daftar hadir GOJAGS Office masuk ke Bukti Pendukung.", color: "green" });
     } catch (e: any) {
       notifications.show({ title: "Gagal mengambil presensi", message: e?.message ?? "Gagal mengambil PDF", color: "red" });
@@ -768,19 +801,8 @@ export default function PemantauanRisikoPage() {
             autosize
             disabled={!canEdit}
           />
-          {selected && canEdit && <Group align="center"><Button variant="light" loading={reviewLoading} onClick={async () => {
-            setReviewLoading(true);
-            try {
-              const response = await fetch("/api/risk-intelligence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "evidence", riskId: selected.riskId, monitoringId, realisasiOutput: form.realisasiOutput, evidence: docs.filter((doc) => !doc.id).map((doc) => ({ title: doc.title })) }) });
-              const result = await response.json();
-              if (!response.ok) throw new Error(result.error || "Gagal menelaah realisasi");
-              const evidenceStatus = Array.isArray(result.evidenceStatus)
-                ? result.evidenceStatus.map((item: { title: string; status: string }) => `• ${item.title}: ${item.status}`).join("\n")
-                : "";
-              setIntelligenceReview(`${result.text}${evidenceStatus ? `\n\nStatus pembacaan bukti:\n${evidenceStatus}` : ""}`);
-            } catch (cause) { notifications.show({ title: "Telaah tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" }); }
-            finally { setReviewLoading(false); }
-          }}>Telaah target dan realisasi dengan AI</Button><Text size="xs" c="dimmed">Telaah awal; keputusan tetap pada verifikator.</Text></Group>}
+          {selected && canEdit && <Group align="center"><Button variant="light" loading={reviewLoading} onClick={() => void reviewEvidence()}>Telaah ulang target dan realisasi dengan AI</Button><Text size="xs" c="dimmed">Bukti yang diunggah ditelaah otomatis; keputusan tetap pada verifikator.</Text></Group>}
+          {reviewLoading && <Alert color="blue" title="Menelaah bukti pendukung"><Group gap="xs"><Loader size="xs" /><Text size="sm">Membaca berkas dan membandingkannya dengan target serta realisasi...</Text></Group></Alert>}
           {intelligenceReview && <Alert color="blue" title="Telaah awal AI"><Text size="sm" style={{ whiteSpace: "pre-wrap" }}>{intelligenceReview}</Text></Alert>}
 
           <Divider label="Bukti pendukung" labelPosition="left" />

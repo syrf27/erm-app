@@ -157,6 +157,7 @@ export default function RepositoryPage() {
   const files = Array.isArray(repositoryResult) ? repositoryResult : repositoryResult?.data ?? [];
   const totalFiles = Array.isArray(repositoryResult) ? repositoryResult.length : repositoryResult?.total ?? 0;
   const isLoading = result.query.isLoading;
+  const searchPending = search.trim().length > 0 && (isLoading || result.query.isFetching);
   const refetch = result.query.refetch;
   const isSearching = search.trim().length > 0;
   const activeSearchMethod = files.find((file) => file.searchMethod)?.searchMethod;
@@ -437,7 +438,7 @@ export default function RepositoryPage() {
               </Text>
             </div>
           </Group>
-          {AI_FEATURES_ENABLED && isSearching && (
+          {AI_FEATURES_ENABLED && isSearching && !searchPending && (
             <Badge leftSection={<IconBulb size={12} />} variant="light" color="yellow">
               {totalFiles} hasil terkurasi
             </Badge>
@@ -472,7 +473,7 @@ export default function RepositoryPage() {
       <div
         className="repository-search-layout"
         style={{
-          gridTemplateColumns: AI_FEATURES_ENABLED && isSearching && files.length > 0 ? "minmax(0, 1fr) minmax(280px, 360px)" : "1fr",
+          gridTemplateColumns: AI_FEATURES_ENABLED && isSearching && (files.length > 0 || searchPending) ? "minmax(0, 1fr) minmax(280px, 360px)" : "1fr",
           gap: 16,
           alignItems: "start",
         }}
@@ -486,7 +487,7 @@ export default function RepositoryPage() {
             radius="md"
             style={{ overflow: "hidden" }}
           >
-            {isLoading ? (
+            {isLoading || searchPending ? (
               <Center h={200}>
                 <Loader />
               </Center>
@@ -653,7 +654,7 @@ export default function RepositoryPage() {
           </Card>
 
           <Stack className="repository-mobile-list" gap="sm">
-            {isLoading ? (
+            {isLoading || searchPending ? (
               <Card withBorder padding="md" radius="md">
                 <Center h={120}>
                   <Loader />
@@ -828,7 +829,7 @@ export default function RepositoryPage() {
           )}
         </Stack>
 
-        {AI_FEATURES_ENABLED && isSearching && selectedSearchFile && (
+        {AI_FEATURES_ENABLED && isSearching && (searchPending || selectedSearchFile) && (
           <Card
             className="repository-search-insight-pane"
             withBorder
@@ -840,7 +841,7 @@ export default function RepositoryPage() {
               borderColor: "color-mix(in srgb, var(--mantine-color-blue-filled), transparent 70%)",
             }}
           >
-            <Stack gap="md">
+            {searchPending ? <Center h={160}><Stack align="center" gap="sm"><Loader size="sm" /><Text size="sm" c="dimmed">Mencari dokumen dan menyiapkan alasan rekomendasi...</Text></Stack></Center> : selectedSearchFile && <Stack gap="md">
               <Group justify="space-between" align="flex-start" wrap="nowrap">
                 <Group gap="xs" align="flex-start" wrap="nowrap">
                   <ThemeIcon color="blue" size="lg" radius="md">
@@ -933,7 +934,7 @@ export default function RepositoryPage() {
                   Ringkasan
                 </Button>
               </Group>
-            </Stack>
+            </Stack>}
           </Card>
         )}
       </div>

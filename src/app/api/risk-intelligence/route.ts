@@ -80,9 +80,13 @@ export async function POST(request: NextRequest) {
     const monitoringId = Number(body.monitoringId);
     const stored = Number.isInteger(monitoringId) && monitoringId > 0 ? await prisma.pemantauanRisiko.findFirst({ where: { id: monitoringId, riskId }, select: { dokumens: { select: { id: true, title: true, url: true }, take: 5 } } }) : null;
     const extracted = await Promise.all((stored?.dokumens ?? []).map(async (doc) => ({ id: doc.id, title: doc.title, ...(await extractManagedEvidence(doc.url)) })));
-    const unsaved = Array.isArray(body.evidence) ? body.evidence.slice(0, 10).map((d: { title?: unknown }) => ({ title: safePlainText(d?.title, 200), status: "Belum tersimpan; isi belum ditelaah", text: "" })) : [];
+    const unsaved = Array.isArray(body.evidence) ? await Promise.all(body.evidence.slice(0, 10).map(async (d: { title?: unknown; url?: unknown }) => {
+      const title = safePlainText(d?.title, 200);
+      const url = typeof d?.url === "string" ? d.url : "";
+      return { title, ...(url ? await extractManagedEvidence(url) : { status: "Belum diunggah; isi belum dapat ditelaah", text: "" }) };
+    })) : [];
     const facts = { risk: risk.risiko, target: risk.rencanaPenanganan, realization: safePlainText(body.realisasiOutput, 3000), evidence: [...extracted, ...unsaved] };
-    return NextResponse.json({ ...(await suggest("Telaah kesesuaian target output dan realisasi. Gunakan hanya teks bukti yang terbaca; metadata tidak membuktikan isi dokumen. Sebutkan kekurangan dan apa yang perlu diverifikasi sebelum pengajuan.", facts)), evidenceStatus: extracted.map(({ id, title, status }) => ({ id, title, status })) });
+    return NextResponse.json({ ...(await suggest("Telaah kesesuaian target output dan realisasi. Gunakan hanya teks bukti yang terbaca; metadata tidak membuktikan isi dokumen. Sebutkan kekurangan dan apa yang perlu diverifikasi sebelum pengajuan. Nyatakan secara eksplisit bila kesesuaian belum dapat dipastikan.", facts)), evidenceStatus: [...extracted, ...unsaved].map(({ title, status }) => ({ title, status })) });
   }
   return NextResponse.json({ error: "Aksi tidak dikenal" }, { status: 400 });
 }

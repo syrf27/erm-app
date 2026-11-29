@@ -54,7 +54,7 @@ function applyRepositoryFilters(
 
 function createSnippet(value: string | null | undefined, search: string) {
   if (!value) return "";
-  const compactValue = value.replace(/\s+/g, " ").trim();
+  const compactValue = value.replace(/\*\*|__|`/g, "").replace(/^#{1,6}\s+/gm, "").replace(/\s+/g, " ").trim();
   const lowerValue = compactValue.toLowerCase();
   const firstTerm = search
     .toLowerCase()
