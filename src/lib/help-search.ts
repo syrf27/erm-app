@@ -147,6 +147,19 @@ const HELP_CONTEXT_TERMS = new Set([
   "user",
 ]);
 
+const RISK_GLOSSARY_TERMS = new Set([
+  "mr",
+  "umr",
+  "rtp",
+  "akp",
+  "kri",
+  "bps",
+  "pusdiklat",
+  "sestama",
+  "ptip",
+  "lms",
+]);
+
 function normalizeText(value: string) {
   return value
     .toLowerCase()
@@ -199,6 +212,10 @@ export function isHelpRelatedQuery(query: string) {
   const normalized = normalizeText(query);
   if (!normalized) return false;
   if (normalized.includes("gojags") || normalized.includes("manajemen risiko")) {
+    return true;
+  }
+
+  if (normalized.split(" ").some((token) => RISK_GLOSSARY_TERMS.has(token))) {
     return true;
   }
 
