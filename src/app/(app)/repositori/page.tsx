@@ -366,7 +366,7 @@ export default function RepositoryPage() {
   ];
 
   return (
-    <Stack gap="lg">
+    <Stack gap="md">
       <Group justify="space-between" align="center">
         <div>
           <Title order={3}>Repositori Dokumen</Title>
@@ -421,43 +421,44 @@ export default function RepositoryPage() {
       {/* Search and filters, including AI-assisted document tools. */}
       <Card
         withBorder
-        padding="lg"
-        radius="lg"
+        padding="md"
+        radius="md"
       >
-        <Group justify="space-between" align="flex-start" gap="md" mb="md">
-          <Group gap="sm" align="flex-start">
-            {AI_FEATURES_ENABLED && <ThemeIcon color="blue" size="lg" radius="md"><IconSparkles size={20} /></ThemeIcon>}
+        <Group align="flex-end" gap="md">
+          <Group gap="sm" wrap="nowrap" style={{ flex: "0 1 280px", alignSelf: "center" }}>
+            {AI_FEATURES_ENABLED && (
+              <ThemeIcon color="blue" size="md" radius="md">
+                <IconSparkles size={18} />
+              </ThemeIcon>
+            )}
             <div>
-              <Group gap="xs">
+              <Group gap="xs" wrap="nowrap">
                 <Text size="sm" fw={700}>
                   Cari Dokumen
                 </Text>
+                {AI_FEATURES_ENABLED && isSearching && !searchPending && (
+                  <Badge size="xs" variant="light" color="blue">
+                    {totalFiles} hasil
+                  </Badge>
+                )}
               </Group>
-              <Text size="xs" c="dimmed" mt={3}>
-                Cari berdasarkan judul dokumen atau risiko terkait.
+              <Text size="xs" c="dimmed">
+                Judul dokumen atau risiko terkait
               </Text>
             </div>
           </Group>
-          {AI_FEATURES_ENABLED && isSearching && !searchPending && (
-            <Badge leftSection={<IconBulb size={12} />} variant="light" color="yellow">
-              {totalFiles} hasil terkurasi
-            </Badge>
-          )}
-        </Group>
 
-        <Group justify="space-between" align="flex-end" gap="md">
           <TextInput
             label="Kata kunci"
-            description="Masukkan judul dokumen atau nama risiko terkait."
             placeholder="Cari dokumen"
             value={search}
             onChange={(e) => setSearch(e.currentTarget.value)}
             leftSection={<IconSearch size={16} />}
-            style={{ flex: "1 1 320px" }}
+            style={{ flex: "1 1 360px" }}
           />
 
           <Select
-            label="Tahun Risiko"
+            label="Tahun"
             value={selectedYear}
             onChange={(val) => setSelectedYear(val || String(tahunDari))}
             data={[
@@ -465,7 +466,7 @@ export default function RepositoryPage() {
               { value: "2025", label: "Tahun 2025" },
               { value: "2026", label: "Tahun 2026" },
             ]}
-            style={{ flex: "0 0 150px" }}
+            style={{ flex: "0 0 140px" }}
           />
         </Group>
       </Card>
@@ -502,7 +503,16 @@ export default function RepositoryPage() {
               </Center>
             ) : (
               <ScrollArea type="auto">
-                <Table striped highlightOnHover withTableBorder withColumnBorders miw={920} style={{ fontSize: 13 }}>
+                <Table
+                  striped
+                  highlightOnHover
+                  withTableBorder
+                  withColumnBorders
+                  verticalSpacing="xs"
+                  horizontalSpacing="sm"
+                  miw={920}
+                  style={{ fontSize: 13 }}
+                >
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th style={{ width: 40, textAlign: "center" }}>No</Table.Th>
@@ -548,6 +558,7 @@ export default function RepositoryPage() {
                         </Table.Td>
                         <Table.Td>
                           <Badge
+                            size="sm"
                             color={
                               file.category === "pedoman"
                                 ? "grape"

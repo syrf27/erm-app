@@ -23,8 +23,8 @@ export function FloatingToolsMenu({ hidden = false }: { hidden?: boolean }) {
     <Box style={{ position: "fixed", right: 24, bottom: 24, zIndex: 220 }}>
       {opened && (
         <Stack gap="xs" mb="sm" align="center">
-          <Tooltip label="Tutor Risiko" position="left">
-            <ActionIcon size={46} radius="xl" variant="filled" color="blue" onClick={openChat} aria-label="Buka Tutor Risiko">
+          <Tooltip label="AI Tutor" position="left">
+            <ActionIcon size={46} radius="xl" variant="filled" color="blue" onClick={openChat} aria-label="Buka AI Tutor">
               <IconMessageCircleQuestion size={22} />
             </ActionIcon>
           </Tooltip>

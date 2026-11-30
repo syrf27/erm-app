@@ -41,7 +41,7 @@ const welcomeMessage: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Halo, saya Tutor Risiko. Tanyakan konsep MR, istilah seperti UMR dan RTP, pedoman BPS, atau cara menggunakan gojags risk.",
+    "Halo, saya Riska—teman belajar manajemen risikomu.",
 };
 
 function renderTutorText(content: string) {
@@ -166,7 +166,7 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
       <Group justify="space-between" px="md" py="sm" bg="var(--mantine-color-blue-light)">
         <Stack gap={0}>
           <Text fw={700} size="sm">
-            Tutor Risiko
+            AI Tutor
           </Text>
           <Text size="xs" c="dimmed">
             Belajar dari pedoman dan panduan aplikasi
@@ -176,7 +176,7 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
           variant="subtle"
           color="gray"
           onClick={onClose}
-          aria-label="Tutup Tutor Risiko"
+          aria-label="Tutup AI Tutor"
         >
           <IconX size={18} />
         </ActionIcon>
