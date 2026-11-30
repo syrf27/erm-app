@@ -596,6 +596,7 @@ function LayoutContent({ children }: PropsWithChildren) {
   const [draftTahunSampai, setDraftTahunSampai] = useState(tahunSampai);
   const [mounted, setMounted] = useState(false);
   const [tourNavigationOpen, setTourNavigationOpen] = useState(false);
+  const [tutorOpened, setTutorOpened] = useState(false);
   const [notificationsList, setNotificationsList] = useState<any[]>([]);
   const shouldShowBreadcrumb =
     pathname.startsWith("/manajemen-risiko/penetapan-konteks") ||
@@ -739,6 +740,12 @@ function LayoutContent({ children }: PropsWithChildren) {
     }, 150);
   }, [closeMobile]);
 
+  useEffect(() => {
+    const openTutor = () => setTutorOpened(true);
+    window.addEventListener("open-help-chat-widget", openTutor);
+    return () => window.removeEventListener("open-help-chat-widget", openTutor);
+  }, []);
+
   return (
     <AppShell
       header={{ height: 60 }}
@@ -746,6 +753,11 @@ function LayoutContent({ children }: PropsWithChildren) {
         width: desktopOpened ? 280 : 60,
         breakpoint: "sm",
         collapsed: { desktop: false, mobile: !mobileOpened },
+      }}
+      aside={{
+        width: { base: "100%", md: 400 },
+        breakpoint: "md",
+        collapsed: { desktop: !tutorOpened, mobile: !tutorOpened },
       }}
       padding={{ base: "xs", sm: "md" }}
     >
@@ -1180,13 +1192,16 @@ function LayoutContent({ children }: PropsWithChildren) {
         </AppShell.Section>
       </AppShell.Navbar>
 
+      <AppShell.Aside withBorder>
+        <HelpChatWidget opened={tutorOpened} onClose={() => setTutorOpened(false)} />
+      </AppShell.Aside>
+
       <AppShell.Main>
         {shouldShowBreadcrumb && <Breadcrumb />}
         {children}
       </AppShell.Main>
 
-      <FloatingToolsMenu />
-      <HelpChatWidget />
+      <FloatingToolsMenu hidden={tutorOpened} />
       <RiskAiWidget />
 
       <WelcomeTour

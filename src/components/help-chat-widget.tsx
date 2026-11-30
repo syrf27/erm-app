@@ -41,7 +41,7 @@ const welcomeMessage: ChatMessage = {
   id: "welcome",
   role: "assistant",
   content:
-    "Halo, saya bisa bantu menjelaskan cara menggunakan gojags risk. Coba tanyakan hal seperti cara menambahkan risiko, upload bukti dukung, atau kenapa kolom tertentu terkunci.",
+    "Halo, saya Tutor Risiko. Tanyakan konsep MR, istilah seperti UMR dan RTP, pedoman BPS, atau cara menggunakan gojags risk.",
 };
 
 function renderTutorText(content: string) {
@@ -65,20 +65,13 @@ function renderTutorText(content: string) {
   });
 }
 
-export function HelpChatWidget() {
+export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const pathname = usePathname();
   const viewportRef = useRef<HTMLDivElement>(null);
-  const [opened, setOpened] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage]);
-
-  useEffect(() => {
-    const openChat = () => setOpened(true);
-    window.addEventListener("open-help-chat-widget", openChat);
-    return () => window.removeEventListener("open-help-chat-widget", openChat);
-  }, []);
 
   useEffect(() => {
     if (!opened) return;
@@ -160,165 +153,152 @@ export function HelpChatWidget() {
   };
 
   return (
-    <Box
+    <Paper
+      withBorder={false}
+      radius={0}
       style={{
-        position: "fixed",
-        right: 24,
-        bottom: 88,
-        zIndex: 220,
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
       }}
     >
-      {opened && (
-        <Paper
-          withBorder
-          shadow="xl"
-          radius="lg"
-          mb="sm"
-          style={{
-            width: "min(420px, calc(100vw - 48px))",
-            overflow: "hidden",
-          }}
+      <Group justify="space-between" px="md" py="sm" bg="var(--mantine-color-blue-light)">
+        <Stack gap={0}>
+          <Text fw={700} size="sm">
+            Tutor Risiko
+          </Text>
+          <Text size="xs" c="dimmed">
+            Belajar dari pedoman dan panduan aplikasi
+          </Text>
+        </Stack>
+        <ActionIcon
+          variant="subtle"
+          color="gray"
+          onClick={onClose}
+          aria-label="Tutup Tutor Risiko"
         >
-          <Group justify="space-between" px="md" py="sm" bg="var(--mantine-color-blue-light)">
-            <Stack gap={0}>
-              <Text fw={700} size="sm">
-                Bantuan gojags risk
-              </Text>
-              <Text size="xs" c="dimmed">
-                Jawaban dapat mengacu pada panduan aplikasi dan dokumen rujukan
-              </Text>
-            </Stack>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              onClick={() => setOpened(false)}
-              aria-label="Tutup bantuan"
+          <IconX size={18} />
+        </ActionIcon>
+      </Group>
+
+      <ScrollArea viewportRef={viewportRef} px="md" py="sm" style={{ flex: 1 }}>
+        <Stack gap="sm">
+          {messages.map((message) => (
+            <Box
+              key={message.id}
+              style={{
+                display: "flex",
+                justifyContent: message.role === "user" ? "flex-end" : "flex-start",
+              }}
             >
-              <IconX size={18} />
-            </ActionIcon>
-          </Group>
-
-          <ScrollArea h={340} viewportRef={viewportRef} px="md" py="sm">
-            <Stack gap="sm">
-              {messages.map((message) => (
-                <Box
-                  key={message.id}
-                  style={{
-                    display: "flex",
-                    justifyContent:
-                      message.role === "user" ? "flex-end" : "flex-start",
-                  }}
-                >
-                  <Paper
-                    radius="md"
-                    px="sm"
-                    py={8}
-                    bg={
-                      message.role === "user"
-                        ? "var(--mantine-color-blue-filled)"
-                        : "var(--mantine-color-gray-light)"
-                    }
-                    c={message.role === "user" ? "white" : undefined}
-                    style={{
-                      maxWidth: "86%",
-                      whiteSpace: "pre-wrap",
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {renderTutorText(message.content)}
-                    {message.citations && message.citations.length > 0 && (
-                      <Stack gap={2} mt="xs">
-                        <Text size="xs" fw={600} c="dimmed">
-                          Sumber
-                        </Text>
-                        {message.citations.slice(0, 3).map((citation, citationIndex) => {
-                          const pages = citation.pdf_pages;
-                          const pageLabel = pages?.start
-                            ? pages.end && pages.end !== pages.start
-                              ? `hal. ${pages.start}-${pages.end}`
-                              : `hal. ${pages.start}`
-                            : null;
-                          return (
-                            <Text key={`${citation.title}-${citationIndex}`} size="xs" c="dimmed">
-                              {citation.title || "Dokumen rujukan"}
-                              {pageLabel ? `, ${pageLabel}` : ""}
-                            </Text>
-                          );
-                        })}
-                      </Stack>
-                    )}
-                  </Paper>
-                </Box>
-              ))}
-              {loading && (
-                <Text size="sm" c="dimmed">
-                  Sedang mencari panduan yang paling sesuai...
-                </Text>
-              )}
-            </Stack>
-          </ScrollArea>
-
-          {suggestions.length > 0 && (
-            <Stack gap={6} px="md" pb="xs">
-              <Text size="xs" c="dimmed">
-                Pertanyaan yang bisa dicoba
-              </Text>
-              <Group gap={6}>
-                {suggestions.slice(0, 3).map((suggestion) => (
-                  <Button
-                    key={suggestion}
-                    size="compact-xs"
-                    variant="light"
-                    onClick={() => askQuestion(suggestion)}
-                    disabled={loading}
-                  >
-                    {suggestion}
-                  </Button>
-                ))}
-              </Group>
-            </Stack>
-          )}
-
-          <Box
-            component="form"
-            px="md"
-            pb="md"
-            onSubmit={(event) => {
-              event.preventDefault();
-              askQuestion(input);
-            }}
-          >
-            <Group align="flex-end" gap="xs" wrap="nowrap">
-              <Textarea
-                value={input}
-                onChange={(event) => setInput(event.currentTarget.value)}
-                placeholder="Tulis pertanyaan bantuan..."
-                autosize
-                minRows={1}
-                maxRows={3}
-                maxLength={500}
-                style={{ flex: 1 }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !event.shiftKey) {
-                    event.preventDefault();
-                    askQuestion(input);
-                  }
+              <Paper
+                radius="md"
+                px="sm"
+                py={8}
+                bg={
+                  message.role === "user"
+                    ? "var(--mantine-color-blue-filled)"
+                    : "var(--mantine-color-gray-light)"
+                }
+                c={message.role === "user" ? "white" : undefined}
+                style={{
+                  maxWidth: "86%",
+                  whiteSpace: "pre-wrap",
+                  lineHeight: 1.45,
                 }}
-              />
-              <ActionIcon
-                type="submit"
-                size="lg"
-                variant="filled"
-                disabled={!input.trim() || loading}
-                aria-label="Kirim pertanyaan"
               >
-                <IconSend size={18} />
-              </ActionIcon>
-            </Group>
-          </Box>
-        </Paper>
+                {renderTutorText(message.content)}
+                {message.citations && message.citations.length > 0 && (
+                  <Stack gap={2} mt="xs">
+                    <Text size="xs" fw={600} c="dimmed">
+                      Sumber
+                    </Text>
+                    {message.citations.slice(0, 3).map((citation, citationIndex) => {
+                      const pages = citation.pdf_pages;
+                      const pageLabel = pages?.start
+                        ? pages.end && pages.end !== pages.start
+                          ? `hal. ${pages.start}-${pages.end}`
+                          : `hal. ${pages.start}`
+                        : null;
+                      return (
+                        <Text key={`${citation.title}-${citationIndex}`} size="xs" c="dimmed">
+                          {citation.title || "Dokumen rujukan"}
+                          {pageLabel ? `, ${pageLabel}` : ""}
+                        </Text>
+                      );
+                    })}
+                  </Stack>
+                )}
+              </Paper>
+            </Box>
+          ))}
+          {loading && (
+            <Text size="sm" c="dimmed">
+              Sedang mencari panduan yang paling sesuai...
+            </Text>
+          )}
+        </Stack>
+      </ScrollArea>
+
+      {suggestions.length > 0 && (
+        <Stack gap={6} px="md" pb="xs">
+          <Text size="xs" c="dimmed">
+            Pertanyaan yang bisa dicoba
+          </Text>
+          <Group gap={6}>
+            {suggestions.slice(0, 3).map((suggestion) => (
+              <Button
+                key={suggestion}
+                size="compact-xs"
+                variant="light"
+                onClick={() => askQuestion(suggestion)}
+                disabled={loading}
+              >
+                {suggestion}
+              </Button>
+            ))}
+          </Group>
+        </Stack>
       )}
 
-    </Box>
+      <Box
+        component="form"
+        px="md"
+        pb="md"
+        onSubmit={(event) => {
+          event.preventDefault();
+          askQuestion(input);
+        }}
+      >
+        <Group align="flex-end" gap="xs" wrap="nowrap">
+          <Textarea
+            value={input}
+            onChange={(event) => setInput(event.currentTarget.value)}
+            placeholder="Tanyakan konsep atau penggunaan aplikasi..."
+            autosize
+            minRows={1}
+            maxRows={3}
+            maxLength={500}
+            style={{ flex: 1 }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                askQuestion(input);
+              }
+            }}
+          />
+          <ActionIcon
+            type="submit"
+            size="lg"
+            variant="filled"
+            disabled={!input.trim() || loading}
+            aria-label="Kirim pertanyaan"
+          >
+            <IconSend size={18} />
+          </ActionIcon>
+        </Group>
+      </Box>
+    </Paper>
   );
 }

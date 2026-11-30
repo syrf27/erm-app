@@ -4,8 +4,10 @@ import { useState } from "react";
 import { ActionIcon, Box, Stack, Tooltip } from "@mantine/core";
 import { IconMessageCircleQuestion, IconRobot, IconSparkles, IconX } from "@tabler/icons-react";
 
-export function FloatingToolsMenu() {
+export function FloatingToolsMenu({ hidden = false }: { hidden?: boolean }) {
   const [opened, setOpened] = useState(false);
+
+  if (hidden) return null;
 
   const openChat = () => {
     window.dispatchEvent(new CustomEvent("open-help-chat-widget"));
@@ -21,8 +23,8 @@ export function FloatingToolsMenu() {
     <Box style={{ position: "fixed", right: 24, bottom: 24, zIndex: 220 }}>
       {opened && (
         <Stack gap="xs" mb="sm" align="center">
-          <Tooltip label="Bantuan aplikasi" position="left">
-            <ActionIcon size={46} radius="xl" variant="filled" color="blue" onClick={openChat} aria-label="Buka bantuan aplikasi">
+          <Tooltip label="Tutor Risiko" position="left">
+            <ActionIcon size={46} radius="xl" variant="filled" color="blue" onClick={openChat} aria-label="Buka Tutor Risiko">
               <IconMessageCircleQuestion size={22} />
             </ActionIcon>
           </Tooltip>
