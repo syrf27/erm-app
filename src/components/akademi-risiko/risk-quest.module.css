@@ -1,0 +1,251 @@
+.shell {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  color: var(--mantine-color-text);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--mantine-color-body);
+}
+
+.metrics > div {
+  padding: 10px 14px;
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+
+.metrics > div:last-child {
+  border-right: 0;
+}
+
+.metrics span,
+.resultGrid span,
+.resultGrid small {
+  display: block;
+  color: var(--mantine-color-dimmed);
+  font-size: 11px;
+}
+
+.metrics strong {
+  display: block;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gameLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 0.75fr);
+  gap: 14px;
+  min-height: 620px;
+}
+
+.stage {
+  position: relative;
+  min-width: 0;
+  min-height: 620px;
+  overflow: hidden;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 12px;
+  background: #eef5fb;
+}
+
+.sceneFallback {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--mantine-color-dimmed);
+}
+
+.stageStatus {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  padding: 7px 11px;
+  border: 1px solid #8ce99a;
+  border-radius: 8px;
+  background: #ebfbee;
+  color: #1b4332;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.stageStatus[data-alert="true"] {
+  border-color: #ffc078;
+  background: #fff4e6;
+  color: #9c4b00;
+}
+
+.stageTools {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mantine-color-body), transparent 5%);
+}
+
+.missionPanel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 12px;
+  background: var(--mantine-color-body);
+}
+
+.insight {
+  display: grid;
+  gap: 3px;
+  margin-top: 16px;
+  padding: 11px 12px;
+  border: 1px solid var(--mantine-color-blue-2);
+  border-radius: 8px;
+  background: var(--mantine-color-blue-light);
+  font-size: 13px;
+}
+
+.interaction {
+  margin-top: 16px;
+}
+
+.riskChain {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.riskChain span {
+  padding: 7px 9px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(32px, 1fr));
+  gap: 3px;
+  max-width: 300px;
+}
+
+.matrixCell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 34px;
+  border-radius: 4px;
+  color: #17243b;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.matrixCell[data-level="blue"] { background: #a5d8ff; }
+.matrixCell[data-level="green"] { background: #b2f2bb; }
+.matrixCell[data-level="yellow"] { background: #ffe066; }
+.matrixCell[data-level="orange"] { background: #ffc078; }
+.matrixCell[data-level="red"] { background: #ffa8a8; }
+.matrixCell[data-inherent="true"] { outline: 3px solid #1c7ed6; outline-offset: -3px; }
+.matrixCell[data-residual="true"]::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 3px solid #2b8a3e;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+.controlList {
+  display: grid;
+  gap: 7px;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 9px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+  background: var(--mantine-color-body);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.control:hover:not(:disabled) { background: var(--mantine-color-default-hover); }
+.control:focus-visible { outline: 3px solid var(--mantine-color-blue-5); outline-offset: 2px; }
+.control[aria-pressed="true"] { border-color: var(--mantine-color-blue-6); background: var(--mantine-color-blue-light); }
+.control:disabled { cursor: not-allowed; opacity: 0.5; }
+.control span { min-width: 0; }
+.control strong,
+.control small { display: block; }
+.control small { margin-top: 2px; color: var(--mantine-color-dimmed); font-size: 11px; }
+.control > b { font-variant-numeric: tabular-nums; }
+
+.resultGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.resultGrid > div {
+  padding: 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 8px;
+}
+
+.resultGrid strong {
+  display: block;
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  padding: 16px;
+  overflow: auto;
+  background: var(--mantine-color-body);
+}
+
+@media (max-width: 70em) {
+  .gameLayout { grid-template-columns: minmax(0, 1fr); }
+  .stage { min-height: 480px; }
+  .missionPanel { min-height: 420px; }
+}
+
+@media (max-width: 48em) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .metrics > div:nth-child(2) { border-right: 0; }
+  .metrics > div:nth-child(-n+2) { border-bottom: 1px solid var(--mantine-color-default-border); }
+  .stage { min-height: 390px; }
+  .missionPanel { padding: 14px; min-height: 0; }
+  .stageTools { right: 8px; left: 8px; bottom: 8px; justify-content: space-between; }
+  .stageStatus { top: 8px; left: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell { scroll-behavior: auto; }
+}
