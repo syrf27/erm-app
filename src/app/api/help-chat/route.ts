@@ -11,6 +11,9 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const RAG_TUTOR_URL = (process.env.RAG_TUTOR_URL || "https://rag-gojags-risk.vercel.app").replace(/\/+$/, "");
+const RAG_TUTOR_SECRET = process.env.RAG_TUTOR_SECRET || "";
+
 async function getAuthenticatedUserEmail() {
   const cookieStore = await cookies();
   const auth = cookieStore.get("auth");
@@ -34,6 +37,39 @@ async function getFaqs() {
       order: true,
     },
   });
+}
+
+async function askRagTutor(question: string) {
+  if (!RAG_TUTOR_SECRET) return null;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30_000);
+
+  try {
+    const response = await fetch(`${RAG_TUTOR_URL}/v1/tutor/respond`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RAG_TUTOR_SECRET}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ mode: "explain", question, access_scopes: ["public"] }),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (typeof data?.answer !== "string" || !data.answer.trim()) return null;
+    return {
+      answer: data.answer.trim(),
+      citations: Array.isArray(data.citations) ? data.citations : [],
+      sourceSufficiency: data.source_sufficiency ?? null,
+      indexVersion: data.index_version ?? null,
+    };
+  } catch (error) {
+    console.warn("RAG tutor unavailable:", error instanceof Error ? error.message : error);
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -86,6 +122,18 @@ export async function POST(request: NextRequest) {
         answer:
           "Saya hanya dapat membantu pertanyaan tentang penggunaan gojags risk dan proses manajemen risiko. Silakan tanyakan tentang menu, pengisian risiko, rencana penanganan, pemantauan, pelaporan, dokumen, atau hak akses aplikasi.",
         confidence: "none",
+        suggestions: [],
+      });
+    }
+
+    const rag = await askRagTutor(message);
+    if (rag) {
+      return NextResponse.json({
+        answer: rag.answer,
+        confidence: rag.sourceSufficiency === "sufficient" ? "high" : "medium",
+        citations: rag.citations,
+        source: "rag-tutor",
+        indexVersion: rag.indexVersion,
         suggestions: [],
       });
     }

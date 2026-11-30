@@ -22,6 +22,12 @@ interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
+  citations?: TutorCitation[];
+}
+
+interface TutorCitation {
+  title?: string;
+  pdf_pages?: { start?: number; end?: number };
 }
 
 function createId() {
@@ -37,6 +43,27 @@ const welcomeMessage: ChatMessage = {
   content:
     "Halo, saya bisa bantu menjelaskan cara menggunakan gojags risk. Coba tanyakan hal seperti cara menambahkan risiko, upload bukti dukung, atau kenapa kolom tertentu terkunci.",
 };
+
+function renderTutorText(content: string) {
+  return content.split("\n").map((line, index) => {
+    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter(Boolean);
+    return (
+      <Text key={`${index}-${line}`} size="sm" component="div" mb={line ? 4 : 0}>
+        {parts.length === 0
+          ? "\u00a0"
+          : parts.map((part, partIndex) => {
+              if (part.startsWith("**") && part.endsWith("**")) {
+                return <strong key={partIndex}>{part.slice(2, -2)}</strong>;
+              }
+              if (part.startsWith("*") && part.endsWith("*")) {
+                return <em key={partIndex}>{part.slice(1, -1)}</em>;
+              }
+              return <span key={partIndex}>{part}</span>;
+            })}
+      </Text>
+    );
+  });
+}
 
 export function HelpChatWidget() {
   const pathname = usePathname();
@@ -109,6 +136,7 @@ export function HelpChatWidget() {
           content:
             data?.answer ||
             "Saya belum menemukan panduan yang sesuai. Coba gunakan kata kunci lain ya.",
+          citations: Array.isArray(data?.citations) ? data.citations : undefined,
         },
       ]);
 
@@ -157,7 +185,7 @@ export function HelpChatWidget() {
                 Bantuan gojags risk
               </Text>
               <Text size="xs" c="dimmed">
-                Jawaban mengacu pada FAQ aplikasi
+                Jawaban dapat mengacu pada panduan aplikasi dan dokumen rujukan
               </Text>
             </Stack>
             <ActionIcon
@@ -197,7 +225,28 @@ export function HelpChatWidget() {
                       lineHeight: 1.45,
                     }}
                   >
-                    <Text size="sm">{message.content}</Text>
+                    {renderTutorText(message.content)}
+                    {message.citations && message.citations.length > 0 && (
+                      <Stack gap={2} mt="xs">
+                        <Text size="xs" fw={600} c="dimmed">
+                          Sumber
+                        </Text>
+                        {message.citations.slice(0, 3).map((citation, citationIndex) => {
+                          const pages = citation.pdf_pages;
+                          const pageLabel = pages?.start
+                            ? pages.end && pages.end !== pages.start
+                              ? `hal. ${pages.start}-${pages.end}`
+                              : `hal. ${pages.start}`
+                            : null;
+                          return (
+                            <Text key={`${citation.title}-${citationIndex}`} size="xs" c="dimmed">
+                              {citation.title || "Dokumen rujukan"}
+                              {pageLabel ? `, ${pageLabel}` : ""}
+                            </Text>
+                          );
+                        })}
+                      </Stack>
+                    )}
                   </Paper>
                 </Box>
               ))}
