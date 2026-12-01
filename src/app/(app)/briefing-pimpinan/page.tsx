@@ -12,7 +12,7 @@ export default function BriefingPimpinanPage() {
     <Stack gap="lg">
       <Group justify="space-between" align="flex-start" gap="md">
         <div>
-          <Title order={2}>Briefing Pimpinan</Title>
+          <Title order={2}>Insight Risiko</Title>
           <Text size="sm" c="dimmed">Prioritas keputusan, kondisi penanganan, dan bukti untuk periode risiko {tahunDari}.</Text>
         </div>
         <Button component={Link} href="/" variant="subtle" size="sm">Kembali ke dashboard</Button>

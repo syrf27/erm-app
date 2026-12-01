@@ -55,7 +55,7 @@ export default async function RootLayout({
                     {
                       name: "briefing-pimpinan",
                       list: "/briefing-pimpinan",
-                      meta: { label: "Briefing Pimpinan" },
+                      meta: { label: "Insight Risiko" },
                     },
                     {
                       name: "akademi-risiko",

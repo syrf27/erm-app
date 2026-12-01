@@ -9,11 +9,22 @@ import type { DecisionItem } from "@/lib/leadership-briefing";
 type Briefing = {
   year: number;
   generatedAt: string;
+  insight: {
+    text: string;
+    generatedAt: string;
+    sourceCheckedAt: string;
+    dataAsOf: string | null;
+    stale: boolean;
+  } | null;
   appetite: number | null;
   tolerance: number;
   coverage: { total: number; assessed: number; unassessed: number; unreadableDates: number; aboveAppetite: number | null; aboveTolerance: number; withoutPlan: number; reviewedOutcomes: number };
   decisions: DecisionItem[];
 };
+
+const formatDate = (value: string) => `${new Date(value).toLocaleString("id-ID", {
+  timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short",
+})} WIB`;
 
 const evidenceText: Record<DecisionItem["evidence"], string> = {
   "belum-ada": "Bukti belum tersedia",
@@ -52,7 +63,8 @@ function Decision({ item }: { item: DecisionItem }) {
 export function RiskIntelligenceSummary({ year, compact = false }: { year: number; compact?: boolean }) {
   const [data, setData] = useState<Briefing | null>(null);
   const [error, setError] = useState("");
-  const [brief, setBrief] = useState("");
+  const [updateError, setUpdateError] = useState("");
+  const [updateNotice, setUpdateNotice] = useState("");
   const [briefLoading, setBriefLoading] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -60,36 +72,39 @@ export function RiskIntelligenceSummary({ year, compact = false }: { year: numbe
     const controller = new AbortController();
     fetch(`/api/risk-intelligence?tahun=${year}`, { signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error(`Gagal memuat briefing (${response.status})`);
+        if (!response.ok) throw new Error(`Gagal memuat insight (${response.status})`);
         return response.json();
       })
       .then(setData)
-      .catch((cause) => { if (cause?.name !== "AbortError") setError(cause?.message || "Gagal memuat briefing"); });
+      .catch((cause) => { if (cause?.name !== "AbortError") setError(cause?.message || "Gagal memuat insight"); });
     return () => controller.abort();
   }, [year]);
 
   const generateSummary = async () => {
-    setBrief("");
+    setUpdateError("");
+    setUpdateNotice("");
     setBriefLoading(true);
     try {
       const response = await fetch("/api/risk-intelligence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "summary", year }) });
       const result = await response.json();
-      setBrief(response.ok ? result.text : result.error || "Ringkasan tidak tersedia");
-    } catch { setBrief("Ringkasan tidak tersedia saat ini."); }
+      if (!response.ok) throw new Error(result.error || "Insight belum dapat diperbarui.");
+      setData(result);
+      setUpdateNotice(result.reused ? "Data belum berubah. Insight tersimpan masih sesuai; AI tidak dipanggil ulang." : "Insight terbaru berhasil disimpan.");
+    } catch (cause) { setUpdateError(cause instanceof Error ? cause.message : "Insight belum dapat diperbarui. Silakan coba lagi."); }
     finally { setBriefLoading(false); }
   };
 
   if (compact) {
     const leading = data?.decisions[0];
-    return <Paper withBorder radius="md" p="lg" aria-label="Sorotan briefing pimpinan">
+    return <Paper withBorder radius="md" p="lg" aria-label="Sorotan insight risiko">
       <Group justify="space-between" align="flex-start" gap="md">
         <div>
           <Text fw={700}>Perlu perhatian pimpinan</Text>
           <Text size="xs" c="dimmed">Sorotan risiko dan keputusan · {year}</Text>
         </div>
-        <Button component={Link} href="/briefing-pimpinan" variant="light" size="sm">Buka briefing & AI</Button>
+          <Button component={Link} href="/briefing-pimpinan" variant="light" size="sm">Buka insight lengkap</Button>
       </Group>
-      {error ? <Text size="sm" c="orange" mt="md">Sorotan belum dapat dimuat. Buka briefing untuk mencoba kembali.</Text>
+      {error ? <Text size="sm" c="orange" mt="md">Sorotan belum dapat dimuat. Buka insight lengkap untuk mencoba kembali.</Text>
         : !data ? <Loader size="sm" mt="md" />
         : <>
           <Group gap="lg" mt="md" align="baseline">
@@ -101,19 +116,44 @@ export function RiskIntelligenceSummary({ year, compact = false }: { year: numbe
             <Text size="sm" style={{ minWidth: 0, flex: 1 }} lineClamp={1}><Text span fw={700}>#{leading.riskId}</Text> · {leading.risk}</Text>
             <Badge variant="light" color={leading.priority === "segera" ? "red" : "orange"} size="sm">{leading.priority === "segera" ? "Keputusan diperlukan" : "Perlu ditinjau"}</Badge>
           </Group> : <Text size="sm" c="dimmed" mt="sm">Belum ada keputusan mendesak dari data yang tersedia.</Text>}
+          <Text size="xs" c="dimmed" mt="sm">{data.insight
+            ? `Insight AI tersimpan · ${formatDate(data.insight.generatedAt)}${data.insight.stale ? " · Ada perubahan data; insight perlu diperbarui" : ""}`
+            : "Insight AI belum dibuat. Buka insight lengkap untuk membuatnya."}</Text>
         </>}
     </Paper>;
   }
 
-  return <Paper withBorder radius="md" p="lg" shadow="xs" aria-label="Briefing keputusan pimpinan">
+  return <Paper withBorder radius="md" p="lg" shadow="xs" aria-label="Insight risiko">
     <Group justify="space-between" align="flex-start" mb="md">
       <div>
-        <Text fw={700}>Briefing keputusan pimpinan</Text>
+        <Text fw={700}>Insight risiko</Text>
         <Text size="xs" c="dimmed">Risiko aktif tahun {year} · fakta dari register, RTP, dan pemantauan</Text>
       </div>
       {data && <Badge color={data.decisions.some((item) => item.priority === "segera") ? "red" : "blue"} variant="light">{data.decisions.length} hal perlu ditinjau</Badge>}
     </Group>
     {error ? <Alert color="orange">{error}</Alert> : !data ? <Loader size="sm" /> : <Stack gap="md">
+      <section aria-label="Insight AI tersimpan" aria-busy={briefLoading}>
+        <Group justify="space-between" gap="sm" mb="xs">
+          <Text fw={600} size="sm">Insight AI</Text>
+          <Button size="xs" variant="outline" loading={briefLoading} onClick={generateSummary}>
+            {data.insight ? "Perbarui insight AI" : "Buat insight AI"}
+          </Button>
+        </Group>
+        {data.insight ? <>
+          <Text size="xs" c="dimmed">Terakhir dibuat: {formatDate(data.insight.generatedAt)}</Text>
+          <Text size="xs" c="dimmed">Berdasarkan data yang dibaca: {formatDate(data.insight.sourceCheckedAt)}
+            {data.insight.dataAsOf ? ` · Perubahan terakhir pada data sumber: ${formatDate(data.insight.dataAsOf)}` : " · Waktu perubahan sumber belum tersedia"}</Text>
+          {data.insight.stale && <Alert color="yellow" mt="sm">Data sumber atau prioritas waktu telah berubah. Insight di bawah masih menggunakan data sebelumnya. Klik Perbarui insight AI untuk menyesuaikannya.</Alert>}
+          <div style={{ marginTop: 12 }}><AiFormattedText text={data.insight.text} /></div>
+        </> : <Text size="sm" c="dimmed">Belum ada insight AI tersimpan untuk tahun {year}. Klik Buat insight AI; hasilnya akan tersedia saat halaman dibuka kembali.</Text>}
+        <Text size="xs" c="dimmed" mt="xs">AI hanya dipanggil lewat tombol ini jika data berubah atau belum ada hasil tersimpan. Telaah AI tetap memerlukan pertimbangan manusia.</Text>
+        <div role="status" aria-live="polite">
+          {briefLoading && <Text size="sm" mt="xs">Memeriksa data dan memperbarui insight. Hasil sebelumnya tetap ditampilkan.</Text>}
+          {updateNotice && <Text size="sm" mt="xs">{updateNotice}</Text>}
+        </div>
+        {updateError && <Alert color="orange" mt="sm" role="alert">{updateError}</Alert>}
+      </section>
+      <Divider />
       <Text size="sm">
         {data.coverage.total} risiko aktif; {data.coverage.assessed} memiliki skor residual.
         {data.appetite == null ? " Selera risiko belum tercatat; prioritas sementara memakai toleransi BPS 11." : ` ${data.coverage.aboveAppetite} di atas selera risiko ${data.appetite}.`}
@@ -136,11 +176,9 @@ export function RiskIntelligenceSummary({ year, compact = false }: { year: numbe
       </> : <Text size="sm" c="dimmed">Belum ada keputusan mendesak dari data yang tersedia. Risiko tetap perlu dipantau; hasil pemantauan yang belum final belum membuktikan efektivitas RTP.</Text>}
       <Group gap="xs">
         {data.decisions.length > 3 && <Button variant="light" size="xs" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded}>{expanded ? "Tutup daftar" : "Lihat prioritas lain"}</Button>}
-        <Button size="xs" variant="outline" loading={briefLoading} onClick={generateSummary}>Buat ringkasan pimpinan</Button>
         <Button component={Link} href="/pemantauan-risiko" variant="subtle" size="xs">Buka pemantauan</Button>
       </Group>
-      {brief && <Alert title="Telaah AI untuk ditinjau" color="blue"><AiFormattedText text={brief} /></Alert>}
-      <Text size="xs" c="dimmed">Dihitung {new Date(data.generatedAt).toLocaleString("id-ID")} · Saran tidak mengubah status risiko atau persetujuan.</Text>
+      <Text size="xs" c="dimmed">Fakta operasional diperiksa {formatDate(data.generatedAt)} · Saran tidak mengubah status risiko atau persetujuan.</Text>
     </Stack>}
   </Paper>;
 }

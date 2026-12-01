@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkPermission, getAuthUserContext, mergeRiskTeamWhere } from "@/lib/access-control";
+import { checkPermission, getAuthUserContext, mergeRiskTeamWhere, shouldScopeRiskByTeam } from "@/lib/access-control";
 import { prisma } from "@/lib/prisma";
 import { buildLeadershipBriefing } from "@/lib/leadership-briefing";
 import { safePlainText } from "@/lib/ai-text";
 import { extractManagedEvidence } from "@/lib/risk-evidence-text";
 import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
+import { insightFingerprint, presentInsight, refreshInsight } from "@/lib/leadership-insight";
+import { leadershipInsightStore } from "@/lib/leadership-insight-store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -24,24 +26,31 @@ async function suggest(task: string, facts: unknown) {
   });
   if (!response.ok) return { available: false, text: "Layanan AI sementara tidak tersedia." };
   const payload = await response.json();
-  return { available: true, text: safePlainText(payload?.choices?.[0]?.message?.content, 5000) || "AI belum menghasilkan telaah." };
+  const text = safePlainText(payload?.choices?.[0]?.message?.content, 5000);
+  return { available: Boolean(text), text: text || "AI belum menghasilkan telaah." };
+}
+
+function insightScope(ctx: NonNullable<Awaited<ReturnType<typeof getAuthUserContext>>>) {
+  return shouldScopeRiskByTeam(ctx) ? `teams:${[...ctx.teamIds].sort((a, b) => a - b).join(",")}` : "global";
 }
 
 async function loadBriefing(ctx: NonNullable<Awaited<ReturnType<typeof getAuthUserContext>>>, year: number) {
+  const sourceCheckedAt = new Date();
   const [risks, matrix, appetiteRow] = await Promise.all([
     prisma.identifikasiRisiko.findMany({
       where: mergeRiskTeamWhere("identifikasi-risiko", { tahun: year, archivedAt: null, statusSiklus: "ACTIVE" }, ctx),
+      orderBy: { id: "asc" },
       select: {
-        id: true, risiko: true, dampak: true, sasaran: { select: { nama: true } },
-        evaluasiRisiko: { select: { residualLevelKemungkinanId: true, residualLevelDampakId: true } },
-        rencanaPenanganan: { select: { targetOutput: true, targetWaktu: true, penanggungJawab: true } },
+        id: true, updatedAt: true, risiko: true, dampak: true, sasaran: { select: { nama: true, updatedAt: true } },
+        evaluasiRisiko: { select: { updatedAt: true, residualLevelKemungkinanId: true, residualLevelDampakId: true } },
+        rencanaPenanganan: { select: { updatedAt: true, targetOutput: true, targetWaktu: true, penanggungJawab: true } },
         pemantauans: { where: { tahun: year, status: { not: "SUPERSEDED" } }, orderBy: [{ triwulan: "desc" }, { revision: "desc" }], take: 1,
-          select: { status: true, targetOutput: true, targetWaktu: true, realisasiOutput: true, besaran: true, residualAcuan: true,
-            aiReviewedAt: true, aiReviewBasis: true, aiEvidenceReview: true, dokumens: { select: { title: true, url: true } } } },
+          select: { updatedAt: true, status: true, targetOutput: true, targetWaktu: true, realisasiOutput: true, besaran: true, residualAcuan: true,
+            aiReviewedAt: true, aiReviewBasis: true, aiEvidenceReview: true, dokumens: { orderBy: { id: "asc" }, select: { createdAt: true, title: true, url: true } } } },
       },
     }),
-    prisma.matriksAnalisisRisiko.findMany({ select: { levelKemungkinanId: true, levelDampakId: true, besaran: true } }),
-    prisma.seleraRisikoGlobal.findFirst({ orderBy: { id: "desc" }, select: { nilai: true } }),
+    prisma.matriksAnalisisRisiko.findMany({ orderBy: { id: "asc" }, select: { updatedAt: true, levelKemungkinanId: true, levelDampakId: true, besaran: true } }),
+    prisma.seleraRisikoGlobal.findFirst({ orderBy: { id: "desc" }, select: { updatedAt: true, nilai: true } }),
   ]);
   const scores = new Map(matrix.map((cell) => [`${cell.levelKemungkinanId}:${cell.levelDampakId}`, cell.besaran]));
   const briefing = buildLeadershipBriefing(risks.map((risk) => {
@@ -61,8 +70,15 @@ async function loadBriefing(ctx: NonNullable<Awaited<ReturnType<typeof getAuthUs
         besaran: monitoring.besaran, residualAcuan: monitoring.residualAcuan,
       } : null,
     };
-  }), appetiteRow?.nilai ?? null);
-  return { year, generatedAt: new Date().toISOString(), ...briefing };
+  }), appetiteRow?.nilai ?? null, sourceCheckedAt);
+  const dates = [appetiteRow?.updatedAt, ...matrix.map((cell) => cell.updatedAt),
+    ...risks.flatMap((risk) => [risk.updatedAt, risk.sasaran?.updatedAt, risk.evaluasiRisiko?.updatedAt,
+      risk.rencanaPenanganan?.updatedAt, ...risk.pemantauans.flatMap((row) => [row.updatedAt, row.aiReviewedAt, ...row.dokumens.map((doc) => doc.createdAt)])])]
+    .filter((date): date is Date => date instanceof Date);
+  const dataAsOf = dates.length ? new Date(Math.max(...dates.map((date) => date.getTime()))) : null;
+  // Include computed priorities so a changed deadline signal also makes the saved insight stale.
+  const sourceHash = insightFingerprint({ version: 1, year, risks, matrix, appetiteRow, briefing });
+  return { year, generatedAt: sourceCheckedAt.toISOString(), dataAsOf, sourceCheckedAt, sourceHash, ...briefing };
 }
 
 export async function GET(request: NextRequest) {
@@ -71,7 +87,10 @@ export async function GET(request: NextRequest) {
   if (!ctx) return NextResponse.json({ error: "Access denied" }, { status: 403 });
   const year = Number(request.nextUrl.searchParams.get("tahun")) || new Date().getFullYear();
   if (year < 2000 || year > 2100) return NextResponse.json({ error: "Tahun tidak valid" }, { status: 400 });
-  return NextResponse.json(await loadBriefing(ctx, year));
+  const briefing = await loadBriefing(ctx, year);
+  const saved = await leadershipInsightStore(insightScope(ctx), year).read();
+  const { sourceHash, ...data } = briefing;
+  return NextResponse.json({ ...data, insight: presentInsight(saved, sourceHash) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: NextRequest) {
@@ -86,7 +105,16 @@ export async function POST(request: NextRequest) {
     const briefing = await loadBriefing(ctx, year);
     const facts = { year, appetite: briefing.appetite, tolerance: briefing.tolerance, coverage: briefing.coverage,
       decisions: briefing.decisions.slice(0, 8).map(({ evidenceReview: _evidenceReview, ...decision }) => decision) };
-    return NextResponse.json(await suggest("Susun briefing singkat untuk pimpinan berdasarkan fakta berikut. Jelaskan paling banyak tiga keputusan yang perlu diambil, alasan dan keterkaitan sasaran, serta data yang belum cukup. Cantumkan ID risiko untuk tiap klaim. Jangan menyebut keberhasilan RTP jika belum ada pemantauan final yang dapat dibandingkan. Bila tidak ada keputusan mendesak, katakan demikian dan jelaskan cakupan data.", facts));
+    try {
+      const result = await refreshInsight(leadershipInsightStore(insightScope(ctx), year), briefing, model,
+        () => suggest("Susun insight risiko untuk mendukung keputusan berdasarkan fakta berikut. Jelaskan paling banyak tiga keputusan yang perlu diambil, alasan dan keterkaitan sasaran, serta data yang belum cukup. Cantumkan ID risiko untuk tiap klaim. Jangan menyebut keberhasilan RTP jika belum ada pemantauan final yang dapat dibandingkan. Bila tidak ada keputusan mendesak, katakan demikian dan jelaskan cakupan data.", facts));
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      const current = await loadBriefing(ctx, year);
+      const { sourceHash, ...data } = current;
+      return NextResponse.json({ ...data, insight: presentInsight(await leadershipInsightStore(insightScope(ctx), year).read(), sourceHash), reused: result.reused });
+    } catch {
+      return NextResponse.json({ error: "Insight belum dapat diperbarui. Hasil tersimpan tetap tersedia; silakan coba lagi." }, { status: 503 });
+    }
   }
   if (action === "rtp-draft") {
     if (!await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });

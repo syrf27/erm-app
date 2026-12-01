@@ -100,7 +100,7 @@ const menuItems: MenuItem[] = [
     dataTour: "nav-dashboard",
   },
   {
-    label: "Briefing Pimpinan",
+    label: "Insight Risiko",
     icon: <IconListCheck size={18} />,
     href: "/briefing-pimpinan",
   },

@@ -11,6 +11,22 @@ datasource db {
   provider = "postgresql"
 }
 
+model LeadershipInsight {
+  id                Int       @id @default(autoincrement())
+  scopeKey          String
+  year              Int
+  text              String?   @db.Text
+  sourceHash        String?
+  dataAsOf          DateTime?
+  sourceCheckedAt   DateTime?
+  generatedAt       DateTime?
+  model             String?
+  leaseToken        String?
+  leaseUntil        DateTime?
+
+  @@unique([scopeKey, year])
+}
+
 model UnitKerja {
   id                 Int                  @id @default(autoincrement())
   nama               String               @unique
