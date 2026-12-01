@@ -147,8 +147,7 @@
 .annotation strong { font-size: 13px; line-height: 1.3; }
 .annotation span { color: #455365; font-size: 11px; }
 .annotationPrimary { top: 20%; left: 50%; width: min(300px, 42%); transform: translateX(-50%); }
-.nodeA { top: 27%; left: 10%; }
-.nodeB { top: 27%; right: 8%; max-width: 235px; animation-delay: 160ms; }
+
 .annotationAlert { top: 21%; right: 9%; border-color: #f08c00; background: rgba(255, 244, 230, 0.96); }
 .annotationThreshold { top: 19%; right: 8%; border-color: #f59f00; }
 .annotationThreshold strong { color: #9c4b00; font-size: 32px; line-height: 1; }
@@ -160,25 +159,44 @@
 .reportCard { top: 18%; right: 8%; min-width: 245px; border-color: #1c7ed6; }
 .reportCard svg { color: #1c7ed6; }
 
-.flowLine {
+.contextConnection {
   position: absolute;
-  top: 40%;
-  right: 26%;
-  left: 25%;
+  top: 25%;
+  left: 7%;
+  right: 7%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(70px, 0.6fr) minmax(0, 1fr);
+  align-items: center;
+}
+.contextConnection .annotation {
+  position: relative;
+  max-width: none;
+  animation: none;
+}
+.contextConnector {
+  position: relative;
   height: 2px;
   background: #1c7ed6;
 }
-.flowLine i {
+.contextConnector span {
   position: absolute;
-  top: -4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #1c7ed6;
-  animation: flow-dot 2.4s linear infinite;
+  bottom: 8px;
+  width: 100%;
+  text-align: center;
+  color: #184e77;
+  font-size: 12px;
 }
-.flowLine i:nth-child(2) { animation-delay: 0.8s; }
-.flowLine i:nth-child(3) { animation-delay: 1.6s; }
+.contextConnector::after {
+  position: absolute;
+  content: "";
+  top: -4px;
+  right: 1px;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid #1c7ed6;
+  border-right: 2px solid #1c7ed6;
+  transform: rotate(45deg);
+}
 
 .chainOverlay {
   inset: auto 5% 18%;
@@ -391,11 +409,6 @@
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes flow-dot {
-  from { left: 0; }
-  to { left: calc(100% - 10px); }
-}
-
 @media (max-width: 74em) {
   .gameLayout { grid-template-columns: minmax(0, 1fr); }
   .stage { min-height: 520px; }
@@ -411,9 +424,9 @@
   .stageTools { right: 8px; left: 8px; bottom: 8px; justify-content: space-between; }
   .stageStatus { top: 8px; left: 8px; }
   .annotation { max-width: 220px; padding: 8px 10px; }
-  .nodeA { top: 24%; left: 4%; }
-  .nodeB { top: 43%; right: 4%; }
-  .flowLine { display: none; }
+  .contextConnection { top: 22%; left: 4%; right: 4%; grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr); }
+  .contextConnection .annotation { padding: 8px; font-size: 11px; }
+  .contextConnector span { display: none; }
   .chainOverlay { inset: auto 3% 16%; gap: 4px; }
   .chainOverlay div { padding: 7px; }
   .chainOverlay b { font-size: 11px; }
@@ -444,6 +457,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .annotation,
-  .chainOverlay div,
-  .flowLine i { animation: none; }
+  .chainOverlay div { animation: none; }
 }
