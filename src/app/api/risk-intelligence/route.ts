@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkPermission, getAuthUserContext, mergeRiskTeamWhere } from "@/lib/access-control";
 import { prisma } from "@/lib/prisma";
-import { detectRiskSignals } from "@/lib/risk-intelligence";
+import { buildLeadershipBriefing } from "@/lib/leadership-briefing";
 import { safePlainText } from "@/lib/ai-text";
 import { extractManagedEvidence } from "@/lib/risk-evidence-text";
 import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
@@ -27,23 +27,51 @@ async function suggest(task: string, facts: unknown) {
   return { available: true, text: safePlainText(payload?.choices?.[0]?.message?.content, 5000) || "AI belum menghasilkan telaah." };
 }
 
-async function loadSignals(ctx: NonNullable<Awaited<ReturnType<typeof getAuthUserContext>>>, year: number) {
-  const risks = await prisma.identifikasiRisiko.findMany({
-    where: mergeRiskTeamWhere("identifikasi-risiko", { tahun: year, archivedAt: null, statusSiklus: "ACTIVE", rencanaPenanganan: { isNot: null } }, ctx),
-    select: { id: true, risiko: true, rencanaPenanganan: { select: { targetOutput: true, targetWaktu: true } }, pemantauans: { where: { tahun: year, status: { not: "SUPERSEDED" } }, orderBy: [{ triwulan: "desc" }, { revision: "desc" }], take: 1, select: { status: true, realisasiOutput: true, besaran: true, residualAcuan: true, dokumens: { select: { id: true } } } } },
-    take: 1000,
-  });
-  const signals = detectRiskSignals(risks.map((r) => ({ riskId: r.id, risk: r.risiko, targetOutput: r.rencanaPenanganan?.targetOutput ?? null, targetWaktu: r.rencanaPenanganan?.targetWaktu ?? null, monitoring: r.pemantauans[0] ? { status: r.pemantauans[0].status, realisasiOutput: r.pemantauans[0].realisasiOutput, besaran: r.pemantauans[0].besaran, residualAcuan: r.pemantauans[0].residualAcuan, evidenceCount: r.pemantauans[0].dokumens.length } : null })));
-  return { year, totalPlans: risks.length, signals, summary: { high: signals.filter((s) => s.severity === "high").length, medium: signals.filter((s) => s.severity === "medium").length } };
+async function loadBriefing(ctx: NonNullable<Awaited<ReturnType<typeof getAuthUserContext>>>, year: number) {
+  const [risks, matrix, appetiteRow] = await Promise.all([
+    prisma.identifikasiRisiko.findMany({
+      where: mergeRiskTeamWhere("identifikasi-risiko", { tahun: year, archivedAt: null, statusSiklus: "ACTIVE" }, ctx),
+      select: {
+        id: true, risiko: true, dampak: true, sasaran: { select: { nama: true } },
+        evaluasiRisiko: { select: { residualLevelKemungkinanId: true, residualLevelDampakId: true } },
+        rencanaPenanganan: { select: { targetOutput: true, targetWaktu: true, penanggungJawab: true } },
+        pemantauans: { where: { tahun: year, status: { not: "SUPERSEDED" } }, orderBy: [{ triwulan: "desc" }, { revision: "desc" }], take: 1,
+          select: { status: true, targetOutput: true, targetWaktu: true, realisasiOutput: true, besaran: true, residualAcuan: true,
+            aiReviewedAt: true, aiReviewBasis: true, aiEvidenceReview: true, dokumens: { select: { title: true, url: true } } } },
+      },
+    }),
+    prisma.matriksAnalisisRisiko.findMany({ select: { levelKemungkinanId: true, levelDampakId: true, besaran: true } }),
+    prisma.seleraRisikoGlobal.findFirst({ orderBy: { id: "desc" }, select: { nilai: true } }),
+  ]);
+  const scores = new Map(matrix.map((cell) => [`${cell.levelKemungkinanId}:${cell.levelDampakId}`, cell.besaran]));
+  const briefing = buildLeadershipBriefing(risks.map((risk) => {
+    const evaluation = risk.evaluasiRisiko;
+    const monitoring = risk.pemantauans[0];
+    const basis = monitoring ? evidenceReviewBasis(monitoring) : null;
+    return {
+      id: risk.id, risiko: risk.risiko, sasaran: risk.sasaran?.nama ?? null, dampak: risk.dampak,
+      residual: evaluation?.residualLevelKemungkinanId != null && evaluation.residualLevelDampakId != null
+        ? scores.get(`${evaluation.residualLevelKemungkinanId}:${evaluation.residualLevelDampakId}`) ?? null : null,
+      rtp: risk.rencanaPenanganan,
+      monitoring: monitoring ? {
+        status: monitoring.status, realisasiOutput: monitoring.realisasiOutput,
+        evidenceCount: monitoring.dokumens.length,
+        evidenceReviewed: Boolean(monitoring.aiReviewedAt && monitoring.aiReviewBasis === basis),
+        evidenceReview: monitoring.aiEvidenceReview,
+        besaran: monitoring.besaran, residualAcuan: monitoring.residualAcuan,
+      } : null,
+    };
+  }), appetiteRow?.nilai ?? null);
+  return { year, generatedAt: new Date().toISOString(), ...briefing };
 }
 
 export async function GET(request: NextRequest) {
-  if (!await checkPermission("pemantauan-risiko", "read") && !await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });
+  if (!await checkPermission("identifikasi-risiko", "read") && !await checkPermission("pemantauan-risiko", "read") && !await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });
   const ctx = await getAuthUserContext();
   if (!ctx) return NextResponse.json({ error: "Access denied" }, { status: 403 });
   const year = Number(request.nextUrl.searchParams.get("tahun")) || new Date().getFullYear();
   if (year < 2000 || year > 2100) return NextResponse.json({ error: "Tahun tidak valid" }, { status: 400 });
-  return NextResponse.json(await loadSignals(ctx, year));
+  return NextResponse.json(await loadBriefing(ctx, year));
 }
 
 export async function POST(request: NextRequest) {
@@ -52,11 +80,13 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const action = body.action;
   if (action === "summary") {
-    if (!await checkPermission("pemantauan-risiko", "read") && !await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    if (!await checkPermission("identifikasi-risiko", "read") && !await checkPermission("pemantauan-risiko", "read") && !await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });
     const year = Number(body.year) || new Date().getFullYear();
     if (year < 2000 || year > 2100) return NextResponse.json({ error: "Tahun tidak valid" }, { status: 400 });
-    const facts = (await loadSignals(ctx, year)).signals.slice(0, 20);
-    return NextResponse.json(await suggest("Susun ringkasan pimpinan singkat: prioritas, alasan, dan tindak lanjut yang perlu diverifikasi. Hanya gunakan sinyal yang diberikan; jangan klaim keberhasilan RTP tanpa penilaian final.", facts));
+    const briefing = await loadBriefing(ctx, year);
+    const facts = { year, appetite: briefing.appetite, tolerance: briefing.tolerance, coverage: briefing.coverage,
+      decisions: briefing.decisions.slice(0, 8).map(({ evidenceReview: _evidenceReview, ...decision }) => decision) };
+    return NextResponse.json(await suggest("Susun briefing singkat untuk pimpinan berdasarkan fakta berikut. Jelaskan paling banyak tiga keputusan yang perlu diambil, alasan dan keterkaitan sasaran, serta data yang belum cukup. Cantumkan ID risiko untuk tiap klaim. Jangan menyebut keberhasilan RTP jika belum ada pemantauan final yang dapat dibandingkan. Bila tidak ada keputusan mendesak, katakan demikian dan jelaskan cakupan data.", facts));
   }
   if (action === "rtp-draft") {
     if (!await checkPermission("rencana-penanganan", "read")) return NextResponse.json({ error: "Access denied" }, { status: 403 });

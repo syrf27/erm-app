@@ -283,6 +283,17 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
   };
 
   useEffect(() => {
+    if (!sheetReady || !sheetRef.current) return;
+    const riskId = Number(new URLSearchParams(window.location.search).get("riskId"));
+    if (!Number.isInteger(riskId) || riskId <= 0) return;
+    const index = rowIdsRef.current.indexOf(riskId);
+    if (index < 0) return;
+    const sheet = sheetRef.current;
+    sheet.setActiveRange(sheet.getRange(`E${index + 2}`));
+    sheet.scrollToCell(index + 1, 4);
+  }, [sheetReady]);
+
+  useEffect(() => {
     if (!search.trim() || !sheetReady || !sheetRef.current) {
       setMatches([]);
       setMatchIndex(0);
