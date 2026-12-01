@@ -2,6 +2,18 @@
 
 import { ScrollArea, Table, Text } from "@mantine/core";
 
+function normalize(value: string) {
+  return value
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&amp;/gi, "&")
+    .replace(/\\([\\`*_{}\[\]<>()#+.!-])/g, "$1")
+    .replace(/\r\n?/g, "\n");
+}
+
 function inline(value: string) {
   return value.split(/(\*\*[^*]+\*\*)/g).map((part, index) =>
     part.startsWith("**") && part.endsWith("**")
@@ -15,7 +27,7 @@ function cells(line: string) {
 }
 
 export function AiFormattedText({ text }: { text: string }) {
-  const lines = text
+  const lines = normalize(text)
     .replace(/\s+(?=\*\*[^*]+\*\*\s*(?:[-•]|\d+\.|$))/g, "\n")
     .replace(/\s+(?=\*\*[^*]+\*\*\s+[A-Z])/g, "\n")
     .replace(/\s+(?=(?:[-•]|\d+\.)\s+)/g, "\n")

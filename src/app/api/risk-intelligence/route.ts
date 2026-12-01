@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { checkPermission, getAuthUserContext, mergeRiskTeamWhere, shouldScopeRiskByTeam } from "@/lib/access-control";
 import { prisma } from "@/lib/prisma";
 import { buildLeadershipBriefing } from "@/lib/leadership-briefing";
-import { safePlainText } from "@/lib/ai-text";
+import { safeAiResponseText, safePlainText } from "@/lib/ai-text";
 import { extractManagedEvidence } from "@/lib/risk-evidence-text";
 import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
 import { insightFingerprint, presentInsight, refreshInsight } from "@/lib/leadership-insight";
@@ -19,14 +19,14 @@ async function suggest(task: string, facts: unknown) {
   const response = await fetch(`${base}/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, temperature: 0.1, max_completion_tokens: 900, messages: [
-      { role: "system", content: "Anda asisten manajemen risiko BPS. Jawab bahasa Indonesia singkat. Bedakan fakta dari saran. Jangan mengarang isi dokumen, target, skor, atau ketentuan. Jika bukti hanya berupa judul/URL, nyatakan isi belum dapat diverifikasi. Semua penilaian adalah telaah awal yang harus diverifikasi manusia. Jangan menyatakan risiko turun tanpa hasil pemantauan final." },
+      { role: "system", content: "Anda asisten manajemen risiko BPS. Jawab bahasa Indonesia singkat dan lengkap. Bedakan fakta dari saran. Jangan mengarang isi dokumen, target, skor, atau ketentuan. Jika bukti hanya berupa judul/URL, nyatakan isi belum dapat diverifikasi. Target waktu adalah tenggat; bukti yang dibuat sebelum tenggat tidak menjadi kekurangan hanya karena berbeda bulan. Semua penilaian adalah telaah awal yang harus diverifikasi manusia. Jangan menyatakan risiko turun tanpa hasil pemantauan final. Gunakan Markdown sederhana dengan baris baru nyata; jangan escape titik daftar atau karakter Markdown." },
       { role: "user", content: `${task}\nData yang tersedia: ${JSON.stringify(facts)}` },
     ] }),
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) return { available: false, text: "Layanan AI sementara tidak tersedia." };
   const payload = await response.json();
-  const text = safePlainText(payload?.choices?.[0]?.message?.content, 5000);
+  const text = safeAiResponseText(payload?.choices?.[0]?.message?.content, 5000);
   return { available: Boolean(text), text: text || "AI belum menghasilkan telaah." };
 }
 
@@ -147,7 +147,7 @@ export async function POST(request: NextRequest) {
     })) : [];
     const evidence = [...extracted, ...unsaved];
     const facts = { risk: risk.risiko, target: stored ? { targetOutput: stored.targetOutput, targetWaktu: stored.targetWaktu } : risk.rencanaPenanganan, realization: stored?.realisasiOutput ?? safePlainText(body.realisasiOutput, 3000), evidence };
-    const result = await suggest("Telaah kesesuaian target output dan realisasi. Gunakan hanya teks bukti yang terbaca; metadata tidak membuktikan isi dokumen. Sebutkan kekurangan dan apa yang perlu diverifikasi sebelum pengajuan. Nyatakan secara eksplisit bila kesesuaian belum dapat dipastikan.", facts);
+    const result = await suggest("Telaah kesesuaian target output dan realisasi. Gunakan hanya teks bukti yang terbaca; metadata tidak membuktikan isi dokumen. Gunakan tepat lima bagian: **Fakta yang dapat diverifikasi**, **Kesesuaian dengan target**, **Kekurangan bukti**, **Yang perlu diverifikasi**, dan **Kesimpulan**. Isi tiap bagian maksimal tiga butir. Sebutkan kekurangan dan apa yang perlu diverifikasi sebelum pengajuan. Nyatakan secara eksplisit bila kesesuaian belum dapat dipastikan.", facts);
     const evidenceStatus = evidence.map(({ title, status }) => ({ title, status }));
     const statusText = evidenceStatus.map(({ title, status }) => `• ${title}: ${status}`).join("\n");
     const reviewText = `${result.text}${statusText ? `\n\nStatus pembacaan bukti:\n${statusText}` : ""}`;
