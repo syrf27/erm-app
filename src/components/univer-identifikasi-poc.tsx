@@ -37,6 +37,35 @@ const RENCANA_START = 25;
 const RENCANA_END = 33;
 const dropdownColumns = [0, 1, 2, 3, 5, 6, 7, 8, 12, 13, 17, 18, 19, 23, 26, 29, 30, 31];
 const computedColumns = [14, 15, 20, 21, 22, 24, 32, 33];
+const columnWidths = [220, 300, 300, 320, 680, 170, 170, 220, 220, 380, 380, 100, 220, 200, 160, 180, 420, 190, 220, 200, 170, 180, 150, 190, 140, 460, 180, 320, 170, 260, 230, 210, 170, 180];
+
+function wrappedLineCount(value: unknown, width: number) {
+  const charactersPerLine = Math.max(8, Math.floor((width - 44) / 8));
+  return String(value ?? "").split(/\r?\n/).reduce((total, paragraph) => {
+    let lines = 1;
+    let length = 0;
+    for (const word of paragraph.split(/\s+/)) {
+      if (!word) continue;
+      const next = length ? length + 1 + word.length : word.length;
+      if (next > charactersPerLine && length) {
+        lines += 1;
+        length = word.length;
+      } else {
+        length = next;
+      }
+      if (length > charactersPerLine) {
+        lines += Math.floor((length - 1) / charactersPerLine);
+        length = ((length - 1) % charactersPerLine) + 1;
+      }
+    }
+    return total + lines;
+  }, 0);
+}
+
+function registerRowHeight(row: unknown[]) {
+  const lines = Math.max(1, ...row.map((value, index) => wrappedLineCount(value, columnWidths[index] ?? 180)));
+  return Math.max(46, lines * 22 + 16);
+}
 const stageRanges: Record<RiskRegisterStage, { start: number; end: number }> = {
   identifikasi: { start: 0, end: IDENT_END },
   analisis: { start: ANALISIS_START, end: EVALUASI_END },
@@ -340,7 +369,7 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     sheet.getRange("L2").setValue(String(tahunDari));
     sheet.getRange(`A2:${lastColumn}2`).setWrap(true);
     dropdownColumns.forEach((column) => { const rule = validationRulesRef.current[column]; if (rule) sheet.getRange(`${columnLetter(column)}2`).setDataValidation(rule); });
-    sheet.autoResizeRows(1, 1);
+    sheet.setRowHeight(1, registerRowHeight(sheet.getRange(`A2:${lastColumn}2`).getValues()[0]));
     sheet.setActiveRange(sheet.getRange("A2"));
     sheet.scrollToCell(1, 0);
   };
@@ -816,8 +845,10 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     sheet.getRange("Z1:AD1").setBackgroundColor("#f3e5f5");
     sheet.getRange(`AE1:${lastColumn}1`).setBackgroundColor("#eee8f6");
     sheet.getRange(`A1:${lastColumn}${values.length}`).setWrap(true);
-    [220, 300, 300, 320, 680, 170, 170, 220, 220, 380, 380, 100, 220, 200, 160, 180, 420, 190, 220, 200, 170, 180, 150, 190, 140, 460, 180, 320, 170, 260, 230, 210, 170, 180].forEach((width, index) => sheet.setColumnWidth(index, width));
+    if (values.length > 1) sheet.getRange(`A2:${lastColumn}${values.length}`).setVerticalAlignment("top");
+    columnWidths.forEach((width, index) => sheet.setColumnWidth(index, width));
     sheet.setRowHeight(0, 40);
+    rows.forEach((row, index) => sheet.setRowHeight(index + 1, registerRowHeight(row)));
     sheet.setFrozenRows(1);
     const optionLists: Record<number, string[]> = {
       0: referenceLists.unitKerja.map((x: any) => x.nama), 1: referenceLists.sasaran.map((x: any) => x.nama), 2: referenceLists.kegiatan.map((x: any) => x.nama), 3: referenceLists.prosesBisnis.map((x: any) => x.nama),
@@ -853,6 +884,16 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     };
     sheetEventsRef.current.push(univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
       if (updatingDerivedRef.current) return;
+      const changedRows = new Set<number>();
+      params.effectedRanges?.forEach((range: any) => {
+        const start = Number(range.getRow?.());
+        const count = Number(range.getRowCount?.() ?? 1);
+        if (!Number.isInteger(start) || !Number.isInteger(count)) return;
+        for (let row = Math.max(1, start); row < Math.min(sheet.getMaxRows(), start + count); row++) changedRows.add(row);
+      });
+      changedRows.forEach((row) => {
+        if (row < sheet.getMaxRows()) sheet.setRowHeight(row, registerRowHeight(sheet.getRange(`A${row + 1}:${lastColumn}${row + 1}`).getValues()[0]));
+      });
       const shouldRecalculate = params.effectedRanges?.some((range: any) => {
         const start = range.getColumn();
         const end = start + Math.max(1, range.getColumnCount?.() ?? 1) - 1;
@@ -877,7 +918,6 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     if (values.length > 1) {
       void Promise.all(computedColumns.map((column) => sheet.getRange(`${columnLetter(column)}2:${columnLetter(column)}${values.length}`).getRangePermission().protect({ name: `Kolom terhitung ${headers[column]}` }))).catch(() => undefined);
     }
-    if (values.length > 1) sheet.autoResizeRows(1, values.length - 1);
     setSheetReady(true);
   }, [loading, rows, data, tahunDari, referenceLists, analisisByRisk, evaluasiByRisk, rencanaByRisk, lastColumn, sasaran.query?.isPending, kegiatan.query?.isPending, prosesBisnis.query?.isPending, jenisRisiko.query?.isPending, sumberRisiko.query?.isPending, kategoriRisiko.query?.isPending, areaDampak.query?.isPending]);
 
