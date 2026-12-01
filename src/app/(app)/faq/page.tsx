@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useGetIdentity } from "@refinedev/core";
 import { notifications } from "@mantine/notifications";
 import {
@@ -15,15 +15,19 @@ import {
   Accordion,
   Loader,
   Center,
-  TextInput,
   Tooltip,
+  UnstyledButton,
+  ScrollArea,
+  Kbd,
+  Divider,
+  Box,
 } from "@mantine/core";
 import { useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import LinkExtension from "@tiptap/extension-link";
 import { RichTextEditor, Link } from "@mantine/tiptap";
-import { IconPlus, IconEdit, IconTrash, IconSearch } from "@tabler/icons-react";
+import { IconPlus, IconEdit, IconTrash, IconSearch, IconX } from "@tabler/icons-react";
 import { Pagination } from "@/components/pagination";
 import { hasClientPermission } from "@/lib/client-permissions";
 import { sanitizeRichText } from "@/lib/sanitize";
@@ -40,6 +44,225 @@ function stripHtml(html: string): string {
   return html.replace(/<[^>]*>/g, "");
 }
 
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function HighlightedText({ text, term }: { text: string; term: string }) {
+  const trimmed = term.trim();
+  if (!trimmed) {
+    return <>{text}</>;
+  }
+
+  const parts = text.split(new RegExp(`(${escapeRegExp(trimmed)})`, "gi"));
+
+  return (
+    <>
+      {parts.map((part, index) =>
+        index % 2 === 1 ? (
+          <mark
+            key={index}
+            style={{
+              backgroundColor: "var(--mantine-color-yellow-light)",
+              color: "var(--mantine-color-yellow-light-color)",
+              borderRadius: 3,
+              padding: "0 2px",
+              fontWeight: 700,
+            }}
+          >
+            {part}
+          </mark>
+        ) : (
+          <span key={index}>{part}</span>
+        )
+      )}
+    </>
+  );
+}
+
+function buildAnswerSnippet(text: string, term: string) {
+  const trimmed = term.trim();
+  if (!trimmed) {
+    return text.slice(0, 180) + (text.length > 180 ? "…" : "");
+  }
+
+  const index = text.toLowerCase().indexOf(trimmed.toLowerCase());
+  if (index === -1) {
+    return text.slice(0, 180) + (text.length > 180 ? "…" : "");
+  }
+
+  const start = Math.max(0, index - 70);
+  const end = Math.min(text.length, index + trimmed.length + 110);
+
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${
+    end < text.length ? "…" : ""
+  }`;
+}
+
+function FaqSearchSpotlight({
+  opened,
+  onClose,
+  faqs,
+  onSelect,
+}: {
+  opened: boolean;
+  onClose: () => void;
+  faqs: FaqItem[];
+  onSelect: (term: string) => void;
+}) {
+  const [term, setTerm] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!opened) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 80);
+    return () => window.clearTimeout(timer);
+  }, [opened]);
+
+  const handleClose = () => {
+    setTerm("");
+    onClose();
+  };
+
+  const trimmed = term.trim();
+
+  const results = useMemo(() => {
+    const search = trimmed.toLowerCase();
+    const matches: { faq: FaqItem; questionText: string; answerSnippet: string }[] = [];
+
+    faqs.forEach((faq) => {
+      const questionText = stripHtml(faq.question);
+      const answerText = stripHtml(faq.answer);
+      if (
+        !search ||
+        questionText.toLowerCase().includes(search) ||
+        answerText.toLowerCase().includes(search)
+      ) {
+        matches.push({
+          faq,
+          questionText,
+          answerSnippet: buildAnswerSnippet(answerText, trimmed),
+        });
+      }
+    });
+
+    return matches;
+  }, [faqs, trimmed]);
+
+  return (
+    <Modal
+      opened={opened}
+      onClose={handleClose}
+      withCloseButton={false}
+      yOffset={72}
+      size={720}
+      padding={0}
+      radius="lg"
+      overlayProps={{ backgroundOpacity: 0.55, blur: 4 }}
+      styles={{
+        content: {
+          overflow: "hidden",
+          border: "1px solid var(--mantine-color-gray-3)",
+          boxShadow: "0 24px 80px rgba(0, 0, 0, 0.35)",
+        },
+        body: { padding: 0 },
+      }}
+    >
+      <Stack gap={0}>
+        <Group gap="sm" px="md" py="sm" wrap="nowrap">
+          <IconSearch size={18} color="var(--mantine-color-dimmed)" />
+          <input
+            ref={inputRef}
+            value={term}
+            onChange={(event) => setTerm(event.currentTarget.value)}
+            placeholder="Cari pertanyaan atau jawaban..."
+            style={{
+              flex: 1,
+              border: "none",
+              outline: "none",
+              background: "transparent",
+              fontSize: 16,
+              color: "inherit",
+            }}
+          />
+          {term && (
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              size="sm"
+              onClick={() => {
+                setTerm("");
+                inputRef.current?.focus();
+              }}
+              aria-label="Bersihkan pencarian"
+            >
+              <IconX size={16} />
+            </ActionIcon>
+          )}
+          <Kbd size="xs">Esc</Kbd>
+        </Group>
+
+        <Divider />
+
+        <ScrollArea.Autosize mah="60vh">
+          {results.length === 0 ? (
+            <Center py="xl" px="md">
+              <Text size="sm" c="dimmed" ta="center">
+                Tidak ada FAQ yang cocok dengan &quot;{trimmed}&quot;.
+              </Text>
+            </Center>
+          ) : (
+            <Stack gap={2} p="xs">
+              {results.slice(0, 100).map(({ faq, questionText, answerSnippet }) => (
+                <UnstyledButton
+                  key={faq.id}
+                  onClick={() => {
+                    setTerm("");
+                    onSelect(trimmed);
+                  }}
+                  px="sm"
+                  py="xs"
+                  style={{ borderRadius: "var(--mantine-radius-md)" }}
+                  styles={{
+                    root: {
+                      "&:hover": {
+                        backgroundColor: "var(--mantine-color-gray-light)",
+                      },
+                    },
+                  }}
+                >
+                  <Text size="sm" fw={700} lineClamp={2}>
+                    <HighlightedText text={questionText} term={trimmed} />
+                  </Text>
+                  <Text size="xs" c="dimmed" mt={4} lineClamp={2}>
+                    <HighlightedText text={answerSnippet} term={trimmed} />
+                  </Text>
+                </UnstyledButton>
+              ))}
+            </Stack>
+          )}
+        </ScrollArea.Autosize>
+
+        {results.length > 0 && (
+          <>
+            <Divider />
+            <Group px="md" py="xs" justify="space-between">
+              <Text size="11px" c="dimmed">
+                {trimmed
+                  ? `${results.length} hasil ditemukan`
+                  : `${results.length} FAQ`}
+              </Text>
+              <Text size="11px" c="dimmed">
+                Tekan Esc untuk menutup
+              </Text>
+            </Group>
+          </>
+        )}
+      </Stack>
+    </Modal>
+  );
+}
+
 export default function FaqPage() {
   const { data: identity, isPending: isIdentityLoading } = useGetIdentity<any>();
 
@@ -51,6 +274,7 @@ export default function FaqPage() {
   const [saving, setSaving] = useState(false);
 
   const [searchTerm, setSearchTerm] = useState("");
+  const [searchOpened, setSearchOpened] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
 
@@ -209,6 +433,12 @@ export default function FaqPage() {
     setPage(1);
   };
 
+  const handleSelectSearchResult = (term: string) => {
+    setSearchTerm(term);
+    setPage(1);
+    setSearchOpened(false);
+  };
+
   if (isIdentityLoading) {
     return (
       <Center h={300}>
@@ -230,15 +460,52 @@ export default function FaqPage() {
 
       <Card shadow="sm" padding="lg" radius="md" withBorder>
         <Stack gap="md">
-          <TextInput
-            placeholder="Cari pertanyaan atau jawaban..."
-            leftSection={<IconSearch size={16} />}
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.currentTarget.value);
-              setPage(1);
+          <Box
+            role="button"
+            tabIndex={0}
+            onClick={() => setSearchOpened(true)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                setSearchOpened(true);
+              }
             }}
-          />
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
+              width: "100%",
+              padding: "10px 14px",
+              borderRadius: "var(--mantine-radius-md)",
+              border: "1px solid var(--mantine-color-gray-4)",
+              backgroundColor: "var(--mantine-color-body)",
+              cursor: "pointer",
+            }}
+          >
+            <IconSearch size={16} color="var(--mantine-color-dimmed)" />
+            <Text size="sm" c={searchTerm ? "inherit" : "dimmed"} fw={searchTerm ? 500 : 400} style={{ flex: 1 }}>
+              {searchTerm
+                ? `Menampilkan hasil untuk "${searchTerm}"`
+                : "Cari pertanyaan atau jawaban..."}
+            </Text>
+            {searchTerm ? (
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="sm"
+                aria-label="Bersihkan pencarian"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSearchTerm("");
+                  setPage(1);
+                }}
+              >
+                <IconX size={14} />
+              </ActionIcon>
+            ) : (
+              <Kbd size="xs">Enter</Kbd>
+            )}
+          </Box>
 
           {loading ? (
             <Center h={200}>
@@ -300,6 +567,13 @@ export default function FaqPage() {
           )}
         </Stack>
       </Card>
+
+      <FaqSearchSpotlight
+        opened={searchOpened}
+        onClose={() => setSearchOpened(false)}
+        faqs={faqs}
+        onSelect={handleSelectSearchResult}
+      />
 
       <Modal
         opened={modalOpened}

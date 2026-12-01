@@ -44,10 +44,36 @@ const FROM_JOINS = `
   LEFT JOIN "ProsesBisnis" pb ON pb.id = ir."prosesBisnisId"
   LEFT JOIN "UnitKerja" uk ON uk.id = ir."unitKerjaId"`;
 
-async function getInitialRisks(tahun: number | undefined, limit: number) {
-  const safeLimit = Number(limit);
+function normalizePaging(limit: number, page: number) {
+  const safeLimit = Number.isFinite(Number(limit)) && Number(limit) > 0
+    ? Math.floor(Number(limit))
+    : 20;
+  const safePage = Number.isFinite(Number(page)) && Number(page) > 0
+    ? Math.floor(Number(page))
+    : 1;
+  const offset = (safePage - 1) * safeLimit;
+  return { safeLimit, safePage, offset };
+}
+
+async function getInitialRisks(
+  tahun: number | undefined,
+  limit: number,
+  page: number
+) {
+  const { safeLimit, safePage, offset } = normalizePaging(limit, page);
 
   if (tahun) {
+    const countQuery = `
+      SELECT COUNT(*)::int AS total
+      FROM "IdentifikasiRisiko" ir
+      WHERE ir."archivedAt" IS NULL
+        AND ir.tahun = $1
+    `;
+    const [{ total }] = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      countQuery,
+      Number(tahun)
+    );
+
     const query = `
       ${SELECT_FIELDS},
       0::float AS similarity
@@ -56,10 +82,25 @@ async function getInitialRisks(tahun: number | undefined, limit: number) {
         AND ir.tahun = $1
       ORDER BY ir."updatedAt" DESC, ir.id DESC
       LIMIT $2
+      OFFSET $3
     `;
-    const results = await prisma.$queryRawUnsafe(query, Number(tahun), safeLimit);
-    return { results, method: "browse" };
+    const results = await prisma.$queryRawUnsafe(
+      query,
+      Number(tahun),
+      safeLimit,
+      offset
+    );
+    return { results, method: "browse", total, page: safePage, limit: safeLimit };
   }
+
+  const countQuery = `
+    SELECT COUNT(*)::int AS total
+    FROM "IdentifikasiRisiko" ir
+    WHERE ir."archivedAt" IS NULL
+  `;
+  const [{ total }] = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+    countQuery
+  );
 
   const query = `
     ${SELECT_FIELDS},
@@ -68,17 +109,19 @@ async function getInitialRisks(tahun: number | undefined, limit: number) {
     WHERE ir."archivedAt" IS NULL
     ORDER BY ir."updatedAt" DESC, ir.id DESC
     LIMIT $1
+    OFFSET $2
   `;
-  const results = await prisma.$queryRawUnsafe(query, safeLimit);
-  return { results, method: "browse" };
+  const results = await prisma.$queryRawUnsafe(query, safeLimit, offset);
+  return { results, method: "browse", total, page: safePage, limit: safeLimit };
 }
 
 async function doTextSearch(
   searchText: string,
   tahun: number | undefined,
-  limit: number
+  limit: number,
+  page: number
 ) {
-  const safeLimit = Number(limit);
+  const { safeLimit, safePage, offset } = normalizePaging(limit, page);
   const searchPattern = `%${searchText}%`;
 
   const hasTrgm = await prisma.$queryRaw<
@@ -88,6 +131,27 @@ async function doTextSearch(
   if (hasTrgm?.[0]?.exists) {
     // Use parameterized query with pg_trgm similarity
     if (tahun) {
+      const countQuery = `
+        SELECT COUNT(*)::int AS total
+        FROM "IdentifikasiRisiko" ir
+        WHERE ir."archivedAt" IS NULL
+          AND ir.tahun = $2
+          AND (
+            similarity(ir.risiko, $1) > 0.05
+            OR similarity(COALESCE(ir.penyebab, ''), $1) > 0.05
+            OR similarity(COALESCE(ir.dampak, ''), $1) > 0.05
+            OR ir.risiko ILIKE $3
+            OR ir.penyebab ILIKE $3
+            OR ir.dampak ILIKE $3
+          )
+      `;
+      const [{ total }] = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+        countQuery,
+        searchText,
+        Number(tahun),
+        searchPattern
+      );
+
       const query = `
         ${SELECT_FIELDS},
         GREATEST(
@@ -108,16 +172,37 @@ async function doTextSearch(
           )
         ORDER BY similarity DESC
         LIMIT $4
+        OFFSET $5
       `;
       const results = await prisma.$queryRawUnsafe(
         query,
         searchText,
         Number(tahun),
         searchPattern,
-        safeLimit
+        safeLimit,
+        offset
       );
-      return { results, method: "trgm" };
+      return { results, method: "trgm", total, page: safePage, limit: safeLimit };
     } else {
+      const countQuery = `
+        SELECT COUNT(*)::int AS total
+        FROM "IdentifikasiRisiko" ir
+        WHERE ir."archivedAt" IS NULL
+          AND (
+            similarity(ir.risiko, $1) > 0.05
+            OR similarity(COALESCE(ir.penyebab, ''), $1) > 0.05
+            OR similarity(COALESCE(ir.dampak, ''), $1) > 0.05
+            OR ir.risiko ILIKE $2
+            OR ir.penyebab ILIKE $2
+            OR ir.dampak ILIKE $2
+          )
+      `;
+      const [{ total }] = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+        countQuery,
+        searchText,
+        searchPattern
+      );
+
       const query = `
         ${SELECT_FIELDS},
         GREATEST(
@@ -137,19 +222,38 @@ async function doTextSearch(
         )
         ORDER BY similarity DESC
         LIMIT $3
+        OFFSET $4
       `;
       const results = await prisma.$queryRawUnsafe(
         query,
         searchText,
         searchPattern,
-        safeLimit
+        safeLimit,
+        offset
       );
-      return { results, method: "trgm" };
+      return { results, method: "trgm", total, page: safePage, limit: safeLimit };
     }
   }
 
   // Fallback to plain ILIKE without pg_trgm
   if (tahun) {
+    const countQuery = `
+      SELECT COUNT(*)::int AS total
+      FROM "IdentifikasiRisiko" ir
+      WHERE ir."archivedAt" IS NULL
+        AND (
+        ir.risiko ILIKE $1
+        OR ir.penyebab ILIKE $1
+        OR ir.dampak ILIKE $1
+      )
+      AND ir.tahun = $2
+    `;
+    const [{ total }] = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      countQuery,
+      searchPattern,
+      Number(tahun)
+    );
+
     const query = `
       ${SELECT_FIELDS},
       0::float AS similarity
@@ -163,15 +267,32 @@ async function doTextSearch(
       AND ir.tahun = $2
       ORDER BY ir.id DESC
       LIMIT $3
+      OFFSET $4
     `;
     const results = await prisma.$queryRawUnsafe(
       query,
       searchPattern,
       Number(tahun),
-      safeLimit
+      safeLimit,
+      offset
     );
-    return { results, method: "text" };
+    return { results, method: "text", total, page: safePage, limit: safeLimit };
   } else {
+    const countQuery = `
+      SELECT COUNT(*)::int AS total
+      FROM "IdentifikasiRisiko" ir
+      WHERE ir."archivedAt" IS NULL
+        AND (
+        ir.risiko ILIKE $1
+        OR ir.penyebab ILIKE $1
+        OR ir.dampak ILIKE $1
+      )
+    `;
+    const [{ total }] = await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+      countQuery,
+      searchPattern
+    );
+
     const query = `
       ${SELECT_FIELDS},
       0::float AS similarity
@@ -184,13 +305,15 @@ async function doTextSearch(
       )
       ORDER BY ir.id DESC
       LIMIT $2
+      OFFSET $3
     `;
     const results = await prisma.$queryRawUnsafe(
       query,
       searchPattern,
-      safeLimit
+      safeLimit,
+      offset
     );
-    return { results, method: "text" };
+    return { results, method: "text", total, page: safePage, limit: safeLimit };
   }
 }
 
@@ -205,10 +328,11 @@ export async function GET(request: NextRequest) {
 
     const searchParams = request.nextUrl.searchParams;
     const limit = Number(searchParams.get("limit") || 20);
+    const page = Number(searchParams.get("page") || 1);
     const tahunParam = searchParams.get("tahun");
     const tahun = tahunParam ? Number(tahunParam) : undefined;
 
-    const initialRisks = await getInitialRisks(tahun, limit);
+    const initialRisks = await getInitialRisks(tahun, limit, page);
     return NextResponse.json(initialRisks);
   } catch (e: any) {
     console.error("Initial bank risiko load error:", e);
@@ -222,7 +346,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { query, limit = 20, tahun } = body;
+    const { query, limit = 20, page = 1, tahun } = body;
 
     const ipAddress = request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown";
     const userAgent = request.headers.get("user-agent") || "unknown";
@@ -232,7 +356,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (!query || typeof query !== "string" || query.trim().length === 0) {
-      const initialRisks = await getInitialRisks(tahun, limit);
+      const initialRisks = await getInitialRisks(tahun, limit, page);
       return NextResponse.json(initialRisks);
     }
 
@@ -258,7 +382,28 @@ export async function POST(request: NextRequest) {
         if (Number(hasEmbeddings[0].count) > 0) {
           const queryEmbedding = await generateEmbedding(searchText, "query");
           const queryVectorStr = `[${queryEmbedding.join(",")}]`;
-          const safeLimit = Number(limit);
+          const { safeLimit, safePage, offset } = normalizePaging(limit, page);
+
+          const countQuery = tahun
+            ? `
+              SELECT COUNT(*)::int AS total
+              FROM risk_embeddings re
+              JOIN "IdentifikasiRisiko" ir ON ir.id = re.identifikasi_risiko_id
+              WHERE ir."archivedAt" IS NULL
+                AND ir.tahun = $1
+            `
+            : `
+              SELECT COUNT(*)::int AS total
+              FROM risk_embeddings re
+              JOIN "IdentifikasiRisiko" ir ON ir.id = re.identifikasi_risiko_id
+              WHERE ir."archivedAt" IS NULL
+            `;
+          const [{ total }] = tahun
+            ? await prisma.$queryRawUnsafe<Array<{ total: number }>>(
+                countQuery,
+                Number(tahun)
+              )
+            : await prisma.$queryRawUnsafe<Array<{ total: number }>>(countQuery);
 
           let results: any[];
           if (tahun) {
@@ -271,8 +416,15 @@ export async function POST(request: NextRequest) {
             AND ir.tahun = $2
               ORDER BY similarity DESC
               LIMIT $3
+              OFFSET $4
             `;
-            results = await prisma.$queryRawUnsafe(query, queryVectorStr, Number(tahun), safeLimit);
+            results = await prisma.$queryRawUnsafe(
+              query,
+              queryVectorStr,
+              Number(tahun),
+              safeLimit,
+              offset
+            );
           } else {
             const query = `
               ${SELECT_FIELDS},
@@ -282,11 +434,23 @@ export async function POST(request: NextRequest) {
               WHERE ir."archivedAt" IS NULL
               ORDER BY similarity DESC
               LIMIT $2
+              OFFSET $3
             `;
-            results = await prisma.$queryRawUnsafe(query, queryVectorStr, safeLimit);
+            results = await prisma.$queryRawUnsafe(
+              query,
+              queryVectorStr,
+              safeLimit,
+              offset
+            );
           }
 
-          return NextResponse.json({ results, method: "semantic" });
+          return NextResponse.json({
+            results,
+            method: "semantic",
+            total,
+            page: safePage,
+            limit: safeLimit,
+          });
         }
         semanticUnavailableReason = "no_embeddings";
       } catch (e: any) {
@@ -300,7 +464,7 @@ export async function POST(request: NextRequest) {
       semanticUnavailableReason = "pgvector_unavailable";
     }
 
-    const textResult = await doTextSearch(searchText, tahun, limit);
+    const textResult = await doTextSearch(searchText, tahun, limit, page);
     return NextResponse.json({ ...textResult, semanticUnavailableReason });
   } catch (e: any) {
     console.error("Search error:", e);

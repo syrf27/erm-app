@@ -22,6 +22,7 @@ import { IconSearch, IconPlus, IconCheck } from "@tabler/icons-react";
 import { useYear } from "@/lib/year-context";
 import { notifications } from "@mantine/notifications";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { Pagination } from "@/components/pagination";
 
 interface RiskResult {
   id: number;
@@ -50,6 +51,7 @@ interface RiskResult {
 
 export default function BankRisikoPage() {
   const [query, setQuery] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
   const [results, setResults] = useState<RiskResult[]>([]);
   const [searchMethod, setSearchMethod] = useState<string>("");
   const [semanticUnavailableReason, setSemanticUnavailableReason] = useState<string>("");
@@ -58,55 +60,47 @@ export default function BankRisikoPage() {
   const [importing, setImporting] = useState<number | null>(null);
   const [imported, setImported] = useState<Set<number>>(new Set());
   const [limit, setLimit] = useState(20);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
   const { tahunDari, tahunSampai } = useYear();
 
-  const fetchInitialRisks = useCallback(async () => {
+  const fetchResults = useCallback(async () => {
     setLoading(true);
     setSearched(true);
     try {
-      const params = new URLSearchParams({ limit: String(limit) });
-      if (tahunDari === tahunSampai) {
-        params.set("tahun", String(tahunDari));
-      }
-
-      const res = await fetch(`/api/bank-risiko/search?${params.toString()}`);
-      const data = await res.json();
-      if (data.error) {
-        notifications.show({
-          title: "Error",
-          message: data.error,
-          color: "red",
+      if (!activeQuery) {
+        const params = new URLSearchParams({
+          limit: String(limit),
+          page: String(page),
         });
+        if (tahunDari === tahunSampai) {
+          params.set("tahun", String(tahunDari));
+        }
+
+        const res = await fetch(`/api/bank-risiko/search?${params.toString()}`);
+        const data = await res.json();
+        if (data.error) {
+          notifications.show({
+            title: "Error",
+            message: data.error,
+            color: "red",
+          });
+          return;
+        }
+        setResults(data.results || []);
+        setTotal(data.total || 0);
+        setSearchMethod(data.method || "browse");
+        setSemanticUnavailableReason("");
         return;
       }
-      setResults(data.results || []);
-      setSearchMethod(data.method || "browse");
-      setSemanticUnavailableReason("");
-    } catch (e: any) {
-      notifications.show({
-        title: "Error",
-        message: "Gagal memuat data bank risiko",
-        color: "red",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [limit, tahunDari, tahunSampai]);
 
-  const handleSearch = useCallback(async () => {
-    if (!query.trim()) {
-      await fetchInitialRisks();
-      return;
-    }
-    setLoading(true);
-    setSearched(true);
-    try {
       const res = await fetch("/api/bank-risiko/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          query: query.trim(),
+          query: activeQuery,
           limit,
+          page,
           tahun: tahunDari === tahunSampai ? tahunDari : undefined,
         }),
       });
@@ -120,24 +114,33 @@ export default function BankRisikoPage() {
         return;
       }
       setResults(data.results || []);
+      setTotal(data.total || 0);
       setSearchMethod(data.method || "text");
       setSemanticUnavailableReason(data.semanticUnavailableReason || "");
     } catch (e: any) {
       notifications.show({
         title: "Error",
-        message: "Gagal mencari risiko",
+        message: activeQuery ? "Gagal mencari risiko" : "Gagal memuat data bank risiko",
         color: "red",
       });
     } finally {
       setLoading(false);
     }
-  }, [query, limit, tahunDari, tahunSampai, fetchInitialRisks]);
+  }, [activeQuery, limit, page, tahunDari, tahunSampai]);
 
   useEffect(() => {
-    if (!query.trim()) {
-      fetchInitialRisks();
+    fetchResults();
+  }, [fetchResults]);
+
+  const handleSearch = useCallback(() => {
+    const nextQuery = query.trim();
+    if (nextQuery === activeQuery && page === 1) {
+      fetchResults();
+      return;
     }
-  }, [query, fetchInitialRisks]);
+    setPage(1);
+    setActiveQuery(nextQuery);
+  }, [query, activeQuery, page, fetchResults]);
 
   const handleImport = useCallback(
     async (risk: RiskResult) => {
@@ -234,7 +237,10 @@ export default function BankRisikoPage() {
           <NumberInput
             label="Limit"
             value={limit}
-            onChange={(v) => setLimit(Number(v) || 20)}
+            onChange={(v) => {
+              setLimit(Number(v) || 20);
+              setPage(1);
+            }}
             min={5}
             max={100}
             w={100}
@@ -366,6 +372,16 @@ export default function BankRisikoPage() {
             })}
           </Table.Tbody>
         </Table>
+      )}
+
+      {!loading && total > 0 && (
+        <Pagination
+          current={page}
+          total={total}
+          pageSize={limit}
+          onChange={setPage}
+          showSizeChanger={false}
+        />
       )}
     </Stack>
   );
