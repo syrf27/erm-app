@@ -78,8 +78,7 @@ const STEP_DEFS: StepDef[] = [
     side: "bottom",
     title: "Menu Profil",
     description:
-      "Akses informasi akun dan logout. Menu <b>Lihat Panduan</b> di sini dapat membuka " +
-      "kembali tur ini kapan pun Anda butuh.",
+      "Akses informasi akun dan logout.",
   },
   {
     selector: '[data-tour="tour-year-filter"]',

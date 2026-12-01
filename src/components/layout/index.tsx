@@ -53,7 +53,7 @@ import {
   IconLibrary,
   IconShieldCheck,
   IconDatabase,
-  IconRoute,
+  IconBook2,
   IconBell,
   IconCalendar,
   IconCheck,
@@ -186,6 +186,65 @@ function matchesPath(pathname: string, href: string) {
     return true;
   }
   return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function findActiveMenuLabel(
+  items: MenuItem[],
+  pathname: string
+): string | undefined {
+  for (const item of items) {
+    if (item.children?.length) {
+      const childLabel = findActiveMenuLabel(item.children, pathname);
+      if (childLabel) {
+        return childLabel;
+      }
+    }
+
+    if (item.href && matchesPath(pathname, item.href)) {
+      return item.label;
+    }
+  }
+
+  return undefined;
+}
+
+const extraPageTitles: Record<string, string> = {
+  "/manajemen-risiko/analisis": "Analisis Risiko",
+  "/manajemen-risiko/evaluasi": "Evaluasi Risiko",
+  "/manajemen-risiko/identifikasi": "Identifikasi Risiko",
+  "/manajemen-risiko/identifikasi-univer": "Identifikasi Risiko",
+  "/manajemen-risiko/rencana": "Rencana Penanganan",
+  "/manajemen-risiko/risiko-lanjutan": "Risiko Lanjutan",
+  "/manajemen-risiko/pelaporan": "Pelaporan Risiko",
+  "/kri": "KRI",
+};
+
+function formatPathSegment(segment: string) {
+  return segment
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function getPageTitle(pathname: string) {
+  const menuLabel = findActiveMenuLabel(menuItems, pathname);
+  if (menuLabel) {
+    return menuLabel;
+  }
+
+  const staticSegments = pathname
+    .split("/")
+    .filter((segment) => segment && !/^\d+$/.test(segment));
+
+  for (let index = staticSegments.length; index > 0; index -= 1) {
+    const path = `/${staticSegments.slice(0, index).join("/")}`;
+    if (extraPageTitles[path]) {
+      return extraPageTitles[path];
+    }
+  }
+
+  const lastSegment = staticSegments[staticSegments.length - 1];
+  return lastSegment ? formatPathSegment(lastSegment) : undefined;
 }
 
 function hasActiveDescendant(item: MenuItem, pathname: string): boolean {
@@ -585,6 +644,10 @@ function LayoutContent({ children }: PropsWithChildren) {
   const [logoutOpened, { open: openLogout, close: closeLogout }] = useDisclosure(false);
   const pathname = usePathname();
   const { mutate: logout, isPending: isLoggingOut } = useLogout();
+  useEffect(() => {
+    const pageLabel = getPageTitle(pathname);
+    document.title = pageLabel ? `Gojags Risk - ${pageLabel}` : "Gojags Risk";
+  }, [pathname]);
   const { data: identity } = useGetIdentity<any>();
   const { permissionStatus, enableNotifications } = useFcm(identity);
   const { colorScheme, toggleColorScheme } = useMantineColorScheme();
@@ -1017,6 +1080,18 @@ function LayoutContent({ children }: PropsWithChildren) {
                 </Popover>
               </Group>
             )}
+            <Tooltip label="Lihat Panduan">
+              <ActionIcon
+                variant="light"
+                size="lg"
+                color="gray"
+                onClick={startGuide}
+                aria-label="Lihat Panduan"
+                data-tour="tour-guide"
+              >
+                <IconBook2 size={18} />
+              </ActionIcon>
+            </Tooltip>
             <Tooltip
               label={colorScheme === "dark" ? "Light mode" : "Dark mode"}
             >
@@ -1066,12 +1141,6 @@ function LayoutContent({ children }: PropsWithChildren) {
                       </Stack>
                     </Menu.Label>
                     <Menu.Divider />
-                    <Menu.Item
-                      leftSection={<IconRoute size={16} />}
-                      onClick={startGuide}
-                    >
-                      Lihat Panduan
-                    </Menu.Item>
                     <Menu.Item
                       color="red"
                       leftSection={<IconLogout size={16} />}
@@ -1161,18 +1230,6 @@ function LayoutContent({ children }: PropsWithChildren) {
                   forceOpen={tourNavigationOpen}
                 />
               : renderMiniNavItems(filteredMenuItems, pathname)}
-            <Button
-              hiddenFrom="sm"
-              variant="subtle"
-              color="blue"
-              leftSection={<IconRoute size={18} />}
-              onClick={startGuide}
-              fullWidth
-              justify="flex-start"
-              mt="sm"
-            >
-              Lihat Panduan
-            </Button>
             {desktopOpened ? (
               <SidebarLogoutItem onClick={openLogout} />
             ) : (
