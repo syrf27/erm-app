@@ -28,7 +28,18 @@ function CameraFit() {
   const set = useThree(state => state.set);
   const camera = useRef<OrthographicCamera>(null);
   useEffect(() => { if (camera.current) set({ camera: camera.current }); }, [set]);
-  return <orthographicCamera ref={camera} position={[8, 7, 10]} zoom={Math.min(76, size.width / 11.5, size.height / 8.5)} near={.1} far={100} onUpdate={view => { view.lookAt(0, 0, 0); view.updateProjectionMatrix(); }} />;
+  return <orthographicCamera
+    ref={camera}
+    position={[8, 7, 10]}
+    left={-size.width / 2}
+    right={size.width / 2}
+    top={size.height / 2}
+    bottom={-size.height / 2}
+    zoom={Math.min(76, size.width / 11.5, size.height / 8.5)}
+    near={.1}
+    far={100}
+    onUpdate={view => { view.lookAt(0, 0, 0); view.updateProjectionMatrix(); }}
+  />;
 }
 
 function Classroom(props: SceneProps) {
