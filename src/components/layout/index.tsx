@@ -61,6 +61,7 @@ import {
   IconChevronRight,
   IconX,
   IconSchool,
+  IconListCheck,
 } from "@tabler/icons-react";
 import { Breadcrumb } from "../breadcrumb";
 import { YearProvider, useYear } from "@/lib/year-context";
@@ -97,6 +98,11 @@ const menuItems: MenuItem[] = [
     icon: <IconDashboard size={18} />,
     href: "/",
     dataTour: "nav-dashboard",
+  },
+  {
+    label: "Briefing Pimpinan",
+    icon: <IconListCheck size={18} />,
+    href: "/briefing-pimpinan",
   },
   {
     label: "Manajemen Risiko",

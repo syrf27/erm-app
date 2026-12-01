@@ -53,6 +53,11 @@ export default async function RootLayout({
                       meta: { label: "Dashboard" },
                     },
                     {
+                      name: "briefing-pimpinan",
+                      list: "/briefing-pimpinan",
+                      meta: { label: "Briefing Pimpinan" },
+                    },
+                    {
                       name: "akademi-risiko",
                       list: "/akademi-risiko",
                       meta: { label: "Akademi Risiko" },

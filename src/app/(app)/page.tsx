@@ -158,7 +158,7 @@ export default function DashboardPage() {
           label="Indikator Risiko (KRI)" value={k.kri} sub={stats.kriSummary.merah + " melewati ambang batas"} /> */}
       </SimpleGrid>
 
-      <RiskIntelligenceSummary key={tahunDari} year={tahunDari} />
+      <RiskIntelligenceSummary key={tahunDari} year={tahunDari} compact />
 
       <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="lg" data-tour="tour-heatmap">
         <RiskMatrix title="Matriks Risiko Aktual" description="Sebelum pengendalian" cells={stats.heatmapAktual} stats={stats} />

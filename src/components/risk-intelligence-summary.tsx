@@ -49,7 +49,7 @@ function Decision({ item }: { item: DecisionItem }) {
   </div>;
 }
 
-export function RiskIntelligenceSummary({ year }: { year: number }) {
+export function RiskIntelligenceSummary({ year, compact = false }: { year: number; compact?: boolean }) {
   const [data, setData] = useState<Briefing | null>(null);
   const [error, setError] = useState("");
   const [brief, setBrief] = useState("");
@@ -78,6 +78,32 @@ export function RiskIntelligenceSummary({ year }: { year: number }) {
     } catch { setBrief("Ringkasan tidak tersedia saat ini."); }
     finally { setBriefLoading(false); }
   };
+
+  if (compact) {
+    const leading = data?.decisions[0];
+    return <Paper withBorder radius="md" p="lg" aria-label="Sorotan briefing pimpinan">
+      <Group justify="space-between" align="flex-start" gap="md">
+        <div>
+          <Text fw={700}>Perlu perhatian pimpinan</Text>
+          <Text size="xs" c="dimmed">Sorotan risiko dan keputusan · {year}</Text>
+        </div>
+        <Button component={Link} href="/briefing-pimpinan" variant="light" size="sm">Buka briefing & AI</Button>
+      </Group>
+      {error ? <Text size="sm" c="orange" mt="md">Sorotan belum dapat dimuat. Buka briefing untuk mencoba kembali.</Text>
+        : !data ? <Loader size="sm" mt="md" />
+        : <>
+          <Group gap="lg" mt="md" align="baseline">
+            <Text size="sm"><Text span fw={800} fz="xl">{data.coverage.aboveTolerance}</Text> risiko di atas toleransi 11</Text>
+            <Text size="sm" c={data.coverage.unassessed ? "orange" : "dimmed"}><Text span fw={700}>{data.coverage.unassessed}</Text> penilaian belum lengkap</Text>
+            {data.coverage.unreadableDates > 0 && <Text size="sm" c="dimmed">{data.coverage.unreadableDates} tenggat perlu diperiksa</Text>}
+          </Group>
+          {leading ? <Group justify="space-between" align="center" gap="sm" mt="sm" style={{ borderTop: "1px solid var(--mantine-color-default-border)", paddingTop: 12 }}>
+            <Text size="sm" style={{ minWidth: 0, flex: 1 }} lineClamp={1}><Text span fw={700}>#{leading.riskId}</Text> · {leading.risk}</Text>
+            <Badge variant="light" color={leading.priority === "segera" ? "red" : "orange"} size="sm">{leading.priority === "segera" ? "Keputusan diperlukan" : "Perlu ditinjau"}</Badge>
+          </Group> : <Text size="sm" c="dimmed" mt="sm">Belum ada keputusan mendesak dari data yang tersedia.</Text>}
+        </>}
+    </Paper>;
+  }
 
   return <Paper withBorder radius="md" p="lg" shadow="xs" aria-label="Briefing keputusan pimpinan">
     <Group justify="space-between" align="flex-start" mb="md">
