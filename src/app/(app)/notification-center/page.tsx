@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useList } from "@refinedev/core";
 import {
   Title,
@@ -24,7 +24,6 @@ import {
   ActionIcon,
   Tooltip,
   CopyButton,
-  Paper,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
@@ -34,7 +33,6 @@ import {
   IconBrandWhatsapp,
   IconHistory,
   IconSearch,
-  IconEye,
   IconRefresh,
   IconCopy,
   IconClock,
@@ -70,24 +68,6 @@ const reminderStatusMeta: Record<string, { label: string; color: string }> = {
 const reminderChannelLabel = (channel: string) =>
   channel === "whatsapp" ? "WhatsApp" : "Notifikasi aplikasi";
 
-const reminderSourceLabel = (source: string | null | undefined) => {
-  if (source === "team") return "Tim Kerja";
-  if (source === "user") return "Pengguna";
-  if (source === "manual") return "Nomor manual";
-  return source || "-";
-};
-
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Group align="flex-start" gap="sm" wrap="nowrap">
-      <Text size="xs" c="dimmed" fw={600} style={{ width: 112, flexShrink: 0 }}>
-        {label}
-      </Text>
-      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
-    </Group>
-  );
-}
-
 export default function NotificationCenterPage() {
   const { result, query } = useList({
     resource: "rencana-penanganan",
@@ -111,7 +91,6 @@ export default function NotificationCenterPage() {
   const [historySearch, setHistorySearch] = useState("");
   const [historyStatus, setHistoryStatus] = useState<string | null>(null);
   const [historyChannel, setHistoryChannel] = useState<string | null>(null);
-  const [selectedLog, setSelectedLog] = useState<ReminderLog | null>(null);
 
   const rtpList = useMemo(() => result?.data ?? [], [result?.data]);
 
@@ -248,7 +227,6 @@ export default function NotificationCenterPage() {
     setHistorySearch("");
     setHistoryStatus(null);
     setHistoryChannel(null);
-    setSelectedLog(null);
     try {
       const params = new URLSearchParams({ limit: "200" });
       if (rtp) params.set("rtpId", String(rtp.id));
@@ -267,7 +245,6 @@ export default function NotificationCenterPage() {
   const handleResend = (log: ReminderLog) => {
     const rtpId = log.rencanaPenanganan?.id;
     if (!rtpId) return;
-    setSelectedLog(null);
     setHistoryOpen(false);
     void openReminderModal([rtpId]);
   };
@@ -385,9 +362,8 @@ export default function NotificationCenterPage() {
                           </Badge>
                         </Table.Td>
                         <Table.Td>
-                          <Button.Group>
+                          <Group gap={6} wrap="nowrap" justify="center">
                             <Button
-                              variant="light"
                               color="red"
                               size="xs"
                               leftSection={<IconBell size={14} />}
@@ -397,15 +373,14 @@ export default function NotificationCenterPage() {
                               Ingatkan
                             </Button>
                             <Button
-                              variant="light"
-                              color="gray"
+                              variant="default"
                               size="xs"
                               leftSection={<IconHistory size={14} />}
                               onClick={() => openHistory({ id: Number(r.id), risk: riskName })}
                             >
                               Riwayat
                             </Button>
-                          </Button.Group>
+                          </Group>
                         </Table.Td>
                       </Table.Tr>
                     );
@@ -702,17 +677,6 @@ export default function NotificationCenterPage() {
                           </Table.Td>
                           <Table.Td>
                             <Group gap={4} justify="center" wrap="nowrap">
-                              <Tooltip label="Lihat detail">
-                                <ActionIcon
-                                  variant="light"
-                                  color="gray"
-                                  size="sm"
-                                  aria-label="Lihat detail riwayat pengingat"
-                                  onClick={() => setSelectedLog(log)}
-                                >
-                                  <IconEye size={16} />
-                                </ActionIcon>
-                              </Tooltip>
                               {log.recipientPhone && (
                                 <CopyButton value={log.recipientPhone} timeout={1500}>
                                   {({ copied, copy }) => (
@@ -809,16 +773,6 @@ export default function NotificationCenterPage() {
                         )}
 
                         <Group justify="flex-end" gap="xs" wrap="wrap">
-                          <Button
-                            variant="light"
-                            color="gray"
-                            size="sm"
-                            h={44}
-                            leftSection={<IconEye size={16} />}
-                            onClick={() => setSelectedLog(log)}
-                          >
-                            Detail
-                          </Button>
                           {log.recipientPhone && (
                             <CopyButton value={log.recipientPhone} timeout={1500}>
                               {({ copied, copy }) => (
@@ -853,146 +807,6 @@ export default function NotificationCenterPage() {
                 </Stack>
               </>
             )}
-          </Stack>
-        )}
-      </Modal>
-
-      <Modal
-        opened={selectedLog !== null}
-        onClose={() => setSelectedLog(null)}
-        title={
-          <Group gap="xs">
-            <IconEye size={18} />
-            <span>Detail Riwayat Pengingat</span>
-          </Group>
-        }
-        size="lg"
-      >
-        {selectedLog && (
-          <Stack gap="md">
-            <Group gap="xs" wrap="wrap">
-              <Badge variant="light" color={reminderStatusMeta[selectedLog.status]?.color || "gray"}>
-                {reminderStatusMeta[selectedLog.status]?.label || selectedLog.status}
-              </Badge>
-              <Badge
-                variant="light"
-                color={selectedLog.channel === "whatsapp" ? "green" : "blue"}
-                leftSection={
-                  selectedLog.channel === "whatsapp" ? (
-                    <IconBrandWhatsapp size={12} />
-                  ) : (
-                    <IconBell size={12} />
-                  )
-                }
-              >
-                {reminderChannelLabel(selectedLog.channel)}
-              </Badge>
-            </Group>
-
-            <Paper withBorder p="sm" radius="md">
-              <Stack gap="sm">
-                <DetailRow label="Waktu">
-                  <Text size="sm">{new Date(selectedLog.createdAt).toLocaleString("id-ID")}</Text>
-                </DetailRow>
-                <DetailRow label="Risiko">
-                  <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-                    {selectedLog.rencanaPenanganan?.identifikasiRisiko?.risiko || "-"}
-                  </Text>
-                </DetailRow>
-                <DetailRow label="Penerima">
-                  <Group gap="xs" wrap="wrap">
-                    <Text size="sm">{selectedLog.recipientName || "-"}</Text>
-                    {selectedLog.recipientPhone && (
-                      <Group gap={4} wrap="nowrap">
-                        <Text size="sm" c="dimmed">{selectedLog.recipientPhone}</Text>
-                        <CopyButton value={selectedLog.recipientPhone} timeout={1500}>
-                          {({ copied, copy }) => (
-                            <Tooltip label={copied ? "Nomor tersalin" : "Salin nomor"}>
-                              <ActionIcon
-                                variant="subtle"
-                                color={copied ? "teal" : "gray"}
-                                size="sm"
-                                aria-label="Salin nomor penerima"
-                                onClick={copy}
-                              >
-                                {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                              </ActionIcon>
-                            </Tooltip>
-                          )}
-                        </CopyButton>
-                      </Group>
-                    )}
-                  </Group>
-                </DetailRow>
-                <DetailRow label="Sumber nomor">
-                  <Text size="sm">{reminderSourceLabel(selectedLog.recipientSource)}</Text>
-                </DetailRow>
-                <DetailRow label="Pengirim">
-                  <Text size="sm">{selectedLog.sentBy || "-"}</Text>
-                </DetailRow>
-                <DetailRow label="ID pesan">
-                  {selectedLog.providerMessageId ? (
-                    <Group gap={4} wrap="nowrap">
-                      <Text size="sm" ff="monospace" style={{ overflowWrap: "anywhere" }}>
-                        {selectedLog.providerMessageId}
-                      </Text>
-                      <CopyButton value={selectedLog.providerMessageId} timeout={1500}>
-                        {({ copied, copy }) => (
-                          <Tooltip label={copied ? "ID tersalin" : "Salin ID pesan"}>
-                            <ActionIcon
-                              variant="subtle"
-                              color={copied ? "teal" : "gray"}
-                              size="sm"
-                              aria-label="Salin ID pesan"
-                              onClick={copy}
-                            >
-                              {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
-                            </ActionIcon>
-                          </Tooltip>
-                        )}
-                      </CopyButton>
-                    </Group>
-                  ) : (
-                    <Text size="sm" c="dimmed">-</Text>
-                  )}
-                </DetailRow>
-              </Stack>
-            </Paper>
-
-            {selectedLog.error && (
-              <Alert color="red" icon={<IconAlertCircle size={18} />} title="Pesan kesalahan">
-                <Text size="sm" style={{ overflowWrap: "anywhere" }}>{selectedLog.error}</Text>
-              </Alert>
-            )}
-
-            <Group justify="flex-end" gap="xs" wrap="wrap">
-              {selectedLog.recipientPhone && (
-                <CopyButton value={selectedLog.recipientPhone} timeout={1500}>
-                  {({ copied, copy }) => (
-                    <Button
-                      variant="light"
-                      color={copied ? "teal" : "gray"}
-                      size="sm"
-                      h={44}
-                      leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-                      onClick={copy}
-                    >
-                      {copied ? "Tersalin" : "Salin nomor"}
-                    </Button>
-                  )}
-                </CopyButton>
-              )}
-              <Button
-                color="blue"
-                size="sm"
-                h={44}
-                leftSection={<IconRefresh size={16} />}
-                disabled={!selectedLog.rencanaPenanganan?.id}
-                onClick={() => handleResend(selectedLog)}
-              >
-                Kirim ulang
-              </Button>
-            </Group>
           </Stack>
         )}
       </Modal>
