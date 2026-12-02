@@ -4,7 +4,9 @@ import { ZodError } from "zod";
 import { checkPermission, getAuthUserContext } from "@/lib/access-control";
 import { invalidateResourceCache } from "@/lib/cache";
 import { logAudit } from "@/lib/audit-log";
-import { submitMonitoring } from "@/lib/pemantauan-service";
+import { submitMonitoring, finalizeMonitoring, notifyObligation } from "@/lib/pemantauan-service";
+import { decideMonitoring } from "@/lib/monitoring-auto-decision";
+import { prisma } from "@/lib/prisma";
 import { DomainError } from "@/lib/risk-register-service";
 import { isSafeAppUrl } from "@/lib/safe-url";
 import { submitPemantauanSchema } from "@/lib/validators";
@@ -60,8 +62,31 @@ export async function POST(request: NextRequest) {
         },
       },
     });
+    let autoDecision: "approved" | "returned" | "review" = "review";
+    try {
+      const decision = await decideMonitoring(monitoring);
+      const systemActor = { email: "system:ai-review", name: "Otomasi telaah AI" };
+      if (decision.verdict === "approve") {
+        const result = await finalizeMonitoring({ monitoringId: monitoring.id, expectedVersion: monitoring.version, actor: systemActor });
+        autoDecision = "approved";
+        await logAudit({ userId: systemActor.email, userName: systemActor.name, action: "APPROVE", resource: "PemantauanRisiko", resourceId: monitoring.id,
+          details: { automated: true, confidence: decision.confidence, reason: decision.reason, obligationId: result.obligationId } });
+        if (result.obligationId) await notifyObligation(result.obligationId);
+      } else if (decision.verdict === "return") {
+        const claimed = await prisma.pemantauanRisiko.updateMany({ where: { id: monitoring.id, version: monitoring.version, status: "SUBMITTED" },
+          data: { status: "RETURNED", returnedBy: systemActor.name, returnedAt: new Date(), returnReason: decision.reason, version: { increment: 1 } } });
+        if (claimed.count === 1) {
+          autoDecision = "returned";
+          await logAudit({ userId: systemActor.email, userName: systemActor.name, action: "REJECT", resource: "PemantauanRisiko", resourceId: monitoring.id,
+            details: { automated: true, confidence: decision.confidence, reason: decision.reason } });
+        }
+      }
+    } catch (error) {
+      console.warn("Automated monitoring decision deferred to admin:", error);
+    }
     await invalidateResourceCache("pemantauan-risiko");
-    return NextResponse.json(monitoring);
+    await invalidateResourceCache("identifikasi-risiko");
+    return NextResponse.json({ ...(await prisma.pemantauanRisiko.findUniqueOrThrow({ where: { id: monitoring.id }, include: { dokumens: true } })), autoDecision });
   } catch (error) {
     if (error instanceof ZodError) {
       return NextResponse.json({ error: "Validation failed", details: error.flatten().fieldErrors }, { status: 400 });

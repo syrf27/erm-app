@@ -11,6 +11,7 @@ import {
   Center,
   Collapse,
   Divider,
+  Drawer,
   Grid,
   Group,
   Loader,
@@ -117,6 +118,7 @@ export default function PemantauanRisikoPage() {
   const [form, setForm] = useState({ ...emptyForm });
   const [docs, setDocs] = useState<DocForm[]>([]);
   const [intelligenceReview, setIntelligenceReview] = useState("");
+  const [reviewExpanded, setReviewExpanded] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
   const reviewRequest = useRef(0);
   const [rtpSuggestion, setRtpSuggestion] = useState("");
@@ -212,6 +214,7 @@ export default function PemantauanRisikoPage() {
     setReviewLoading(false);
     setSelected(row);
     setIntelligenceReview("");
+    setReviewExpanded(false);
     setRtpSuggestion("");
     setActionModal(null);
     setActionReason("");
@@ -427,7 +430,9 @@ export default function PemantauanRisikoPage() {
         const details = Array.isArray(result.details) ? ` ${result.details.join("; ")}` : "";
         throw new Error((result.error ?? "Gagal mengajukan") + details);
       }
-      notifications.show({ title: "Diajukan", message: "Pemantauan diajukan ke Admin", color: "green" });
+      notifications.show({ title: result.autoDecision === "approved" ? "Disetujui otomatis" : result.autoDecision === "returned" ? "Dikembalikan otomatis" : "Diajukan",
+        message: result.autoDecision === "approved" ? "Bukti memenuhi ambang telaah otomatis. Keputusan tercatat di riwayat." : result.autoDecision === "returned" ? "Lihat alasan dan perbaiki pengajuan." : "Pemantauan menunggu pemeriksaan Admin.",
+        color: result.autoDecision === "returned" ? "orange" : "green" });
       await load();
     } catch (e: any) {
       notifications.show({ title: "Gagal", message: e?.message ?? "Gagal mengajukan", color: "red" });
@@ -790,6 +795,11 @@ export default function PemantauanRisikoPage() {
         </Table>
       </Card>
 
+      <Drawer opened={reviewExpanded && !!intelligenceReview} onClose={() => setReviewExpanded(false)} title="Telaah bukti AI" position="right" size="lg" zIndex={310}>
+        <Text size="sm" c="dimmed" mb="md">Telaah ini menjelaskan kecocokan bukti dengan target. Keputusan pengajuan tercatat secara terpisah.</Text>
+        <AiFormattedText text={intelligenceReview} />
+      </Drawer>
+
       <Modal
         opened={opened}
         onClose={() => setOpened(false)}
@@ -866,9 +876,14 @@ export default function PemantauanRisikoPage() {
             autosize
             disabled={!canEdit}
           />
-          {selected && (canEdit || selected.monitoring?.status === "SUBMITTED") && <Group align="center"><Button variant="light" loading={reviewLoading} disabled={uploading || saving} onClick={() => void reviewEvidence()}>{intelligenceReview ? "Telaah ulang target dan realisasi dengan AI" : "Telaah target dan bukti dengan AI"}</Button><Text size="xs" c="dimmed">Bukti yang diunggah ditelaah otomatis; keputusan tetap pada verifikator.</Text></Group>}
+          {selected && (canEdit || selected.monitoring?.status === "SUBMITTED") && <Group align="center"><Button variant="light" loading={reviewLoading} disabled={uploading || saving} onClick={() => void reviewEvidence()}>{intelligenceReview ? "Telaah ulang target dan realisasi dengan AI" : "Telaah target dan bukti dengan AI"}</Button><Text size="xs" c="dimmed">Pengajuan yang memenuhi ambang tinggi dapat diproses otomatis; lainnya ditinjau Admin.</Text></Group>}
           {reviewLoading && <Alert color="blue" title="Menelaah bukti pendukung"><Group gap="xs"><Loader size="xs" /><Text size="sm">Membaca berkas dan membandingkannya dengan target serta realisasi...</Text></Group></Alert>}
-          {intelligenceReview && <Alert color="blue" title="Telaah awal AI"><AiFormattedText text={intelligenceReview} /></Alert>}
+          {intelligenceReview && <Card withBorder padding="sm">
+            <Group justify="space-between" gap="sm">
+              <div><Text size="sm" fw={600}>Telaah bukti AI tersedia</Text><Text size="xs" c="dimmed">Buka saat diperlukan untuk melihat alasan dan batasan telaah.</Text></div>
+              <Button size="xs" variant="light" onClick={() => setReviewExpanded(true)}>Lihat telaah</Button>
+            </Group>
+          </Card>}
 
           <Divider label="Bukti pendukung" labelPosition="left" />
           <Stack gap="sm">
