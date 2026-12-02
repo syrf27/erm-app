@@ -5,6 +5,7 @@ import { ActionIcon, Button, Text, Tooltip } from "@mantine/core";
 import { IconArrowLeft, IconMicrophone, IconPlayerStop, IconVolume, IconVolumeOff } from "@tabler/icons-react";
 import styles from "./tutor-voice-stage.module.css";
 import { tutorSpeechText } from "@/lib/tutor-voice";
+import { buildVoiceWavePath } from "@/lib/voice-wave";
 
 type Phase = "requesting" | "recording" | "transcribing" | "thinking" | "speaking" | "ready";
 
@@ -33,69 +34,93 @@ const LABELS: Record<Phase, { title: string; detail: string }> = {
 
 function VoiceSphere({ stream, phase }: { stream: MediaStream | null; phase: Phase }) {
   const sceneRef = useRef<HTMLDivElement>(null);
+  const ringRefs = useRef<(SVGPathElement | null)[]>([]);
 
   useEffect(() => {
-    if (phase !== "recording" || !stream || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const AudioContextClass = window.AudioContext;
-    if (!AudioContextClass) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let context: AudioContext | undefined;
-    let source: MediaStreamAudioSourceNode;
-    let analyser: AnalyserNode;
-    try {
-      context = new AudioContextClass();
-      source = context.createMediaStreamSource(stream);
-      analyser = context.createAnalyser();
-    } catch {
-      if (context) void context.close().catch(() => {});
-      return;
+    let source: MediaStreamAudioSourceNode | undefined;
+    let analyser: AnalyserNode | undefined;
+
+    if (phase === "recording" && stream && !reducedMotion && window.AudioContext) {
+      try {
+        context = new AudioContext();
+        source = context.createMediaStreamSource(stream);
+        analyser = context.createAnalyser();
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.82;
+        source.connect(analyser);
+        void context.resume().catch(() => {});
+      } catch {
+        source?.disconnect();
+        if (context) void context.close().catch(() => {});
+        context = undefined;
+        analyser = undefined;
+      }
     }
-    if (!context) return;
-    analyser.fftSize = 512;
-    analyser.smoothingTimeConstant = 0.82;
-    source.connect(analyser);
-    const samples = new Uint8Array(analyser.fftSize);
+
+    const samples = analyser ? new Uint8Array(analyser.fftSize) : null;
     const scene = sceneRef.current;
     let frame = 0;
     let active = true;
-    const draw = () => {
+    const draw = (timeMs: number) => {
       if (!active) return;
-      analyser.getByteTimeDomainData(samples);
-      let power = 0;
-      for (let i = 0; i < samples.length; i++) {
-        const sample = (samples[i] - 128) / 128;
-        power += sample * sample;
+      const time = timeMs / 1000;
+      let level = 0;
+
+      if (reducedMotion) {
+        level = 0;
+      } else if (analyser && samples) {
+        analyser.getByteTimeDomainData(samples);
+        let power = 0;
+        for (let i = 0; i < samples.length; i++) {
+          const sample = (samples[i] - 128) / 128;
+          power += sample * sample;
+        }
+        level = Math.min(1, Math.sqrt(power / samples.length) * 7);
+      } else if (phase === "speaking") {
+        level = 0.35 + Math.abs(Math.sin(time * 4.1) * Math.sin(time * 1.7)) * 0.45;
+      } else if (phase === "thinking" || phase === "transcribing") {
+        level = 0.18;
       }
-      const level = Math.min(1, Math.sqrt(power / samples.length) * 7);
+
+      ringRefs.current.forEach((ring, index) => {
+        ring?.setAttribute("d", buildVoiceWavePath(116 + index * 9, time, level, index));
+      });
       scene?.style.setProperty("--voice-scale", String(1 + level * 0.11));
       scene?.style.setProperty("--voice-halo", String(0.2 + level * 0.48));
-      scene?.style.setProperty("--voice-ring", String(1 + level * 0.08));
-      frame = window.requestAnimationFrame(draw);
+      if (!reducedMotion && phase !== "ready") frame = window.requestAnimationFrame(draw);
     };
-    void context.resume().catch(() => {});
-    frame = window.requestAnimationFrame(draw);
+
+    draw(reducedMotion ? 0 : window.performance.now());
     return () => {
       active = false;
       window.cancelAnimationFrame(frame);
-      source.disconnect();
-      analyser.disconnect();
-      void context.close();
+      source?.disconnect();
+      analyser?.disconnect();
+      if (context) void context.close().catch(() => {});
       scene?.style.removeProperty("--voice-scale");
       scene?.style.removeProperty("--voice-halo");
-      scene?.style.removeProperty("--voice-ring");
     };
   }, [phase, stream]);
 
   return (
     <div ref={sceneRef} className={`${styles.sphereScene} ${styles[phase]}`} aria-hidden="true">
       <div className={styles.halo} />
-      <div className={styles.orbitOuter} />
-      <div className={styles.orbitInner} />
+      <svg className={styles.waveRings} viewBox="0 0 300 300" focusable="false">
+        {[0, 1, 2].map((ring) => (
+          <path
+            key={ring}
+            ref={(element) => { ringRefs.current[ring] = element; }}
+            d={buildVoiceWavePath(116 + ring * 9, 0, 0, ring)}
+          />
+        ))}
+      </svg>
       <div className={styles.sphere}>
         <div className={styles.sphereSurface} />
-        <div className={styles.sphereBand} />
+        <div className={styles.sphereFlow} />
         <div className={styles.sphereHighlight} />
       </div>
-      <div className={styles.orbitPoint} />
     </div>
   );
 }
