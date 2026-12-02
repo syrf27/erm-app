@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   ActionIcon,
@@ -14,7 +14,8 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { IconSend, IconX } from "@tabler/icons-react";
+import { IconMicrophone, IconPlayerStop, IconSend, IconVolume, IconVolumeOff, IconX } from "@tabler/icons-react";
+import { useTutorVoice } from "@/components/use-tutor-voice";
 
 type ChatRole = "assistant" | "user";
 
@@ -23,6 +24,7 @@ interface ChatMessage {
   role: ChatRole;
   content: string;
   citations?: TutorCitation[];
+  voiceReply?: boolean;
 }
 
 interface TutorCitation {
@@ -72,6 +74,14 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage]);
+  const [voiceDraft, setVoiceDraft] = useState(false);
+  const activePathRef = useRef(pathname);
+  useEffect(() => { activePathRef.current = pathname; }, [pathname]);
+  const onTranscript = useCallback((text: string) => {
+    setInput(text);
+    setVoiceDraft(true);
+  }, []);
+  const voice = useTutorVoice(opened, pathname, onTranscript);
 
   useEffect(() => {
     if (!opened) return;
@@ -98,11 +108,14 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
     }, 0);
   }, [messages, opened]);
 
-  const askQuestion = async (question: string) => {
+  const askQuestion = async (question: string, speakResponse = false) => {
     const trimmed = question.trim();
     if (!trimmed || loading) return;
 
+    voice.stopSpeech();
+    const requestPath = pathname;
     setInput("");
+    setVoiceDraft(false);
     setLoading(true);
     setMessages((current) => [
       ...current,
@@ -121,17 +134,19 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
         throw new Error(data?.error || "Gagal memuat bantuan.");
       }
 
+      const answer = data?.answer || "Saya belum menemukan panduan yang sesuai. Coba gunakan kata kunci lain ya.";
+      const answerId = createId();
       setMessages((current) => [
         ...current,
         {
-          id: createId(),
+          id: answerId,
           role: "assistant",
-          content:
-            data?.answer ||
-            "Saya belum menemukan panduan yang sesuai. Coba gunakan kata kunci lain ya.",
+          content: answer,
           citations: Array.isArray(data?.citations) ? data.citations : undefined,
+          voiceReply: speakResponse,
         },
       ]);
+      if (speakResponse && activePathRef.current === requestPath) voice.speak(answerId, answer);
 
       if (Array.isArray(data?.suggestions)) {
         setSuggestions(data.suggestions);
@@ -209,6 +224,19 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
                 }}
               >
                 {renderTutorText(message.content)}
+                {message.voiceReply && voice.hasIndonesianVoice && (
+                  <Tooltip label={voice.speakingId === message.id ? "Hentikan suara" : "Bacakan lagi"}>
+                    <ActionIcon
+                      size="sm"
+                      mt={4}
+                      variant="subtle"
+                      onClick={() => voice.speakingId === message.id ? voice.stopSpeech() : voice.speak(message.id, message.content)}
+                      aria-label={voice.speakingId === message.id ? "Hentikan suara Riska" : "Bacakan lagi jawaban Riska"}
+                    >
+                      {voice.speakingId === message.id ? <IconVolumeOff size={16} /> : <IconVolume size={16} />}
+                    </ActionIcon>
+                  </Tooltip>
+                )}
                 {message.citations && message.citations.length > 0 && (
                   <Stack gap={2} mt="xs">
                     <Text size="xs" fw={600} c="dimmed">
@@ -262,20 +290,39 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
         </Stack>
       )}
 
+      {(voice.state !== "idle" || voice.error || voiceDraft) && (
+        <Stack gap={2} px="md" pb="xs" aria-live="polite">
+          {voice.state === "requesting" && <Text size="xs" c="dimmed">Menunggu izin mikrofon...</Text>}
+          {voice.state === "recording" && (
+            <>
+              <Text size="xs" c="red">Merekam pertanyaan · tekan berhenti jika selesai (maks. 60 detik)</Text>
+              <Text size="xs" c="dimmed">Rekaman dikirim ke Groq untuk transkripsi; aplikasi tidak menyimpannya.</Text>
+            </>
+          )}
+          {voice.state === "transcribing" && <Text size="xs" c="dimmed">Mengubah suara menjadi teks...</Text>}
+          {voiceDraft && voice.state === "idle" && <Text size="xs" c="dimmed">Periksa hasil transkripsi, lalu kirim pertanyaan.</Text>}
+          {voice.error && <Text size="xs" c="red" role="alert">{voice.error}</Text>}
+        </Stack>
+      )}
+
       <Box
         component="form"
         px="md"
         pb="md"
         onSubmit={(event) => {
           event.preventDefault();
-          askQuestion(input);
+          askQuestion(input, voiceDraft);
         }}
       >
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <Textarea
             value={input}
-            onChange={(event) => setInput(event.currentTarget.value)}
+            onChange={(event) => {
+              setInput(event.currentTarget.value);
+              if (!event.currentTarget.value.trim()) setVoiceDraft(false);
+            }}
             placeholder="Tanyakan konsep atau penggunaan aplikasi..."
+            aria-label="Pertanyaan untuk AI Tutor"
             autosize
             minRows={1}
             maxRows={3}
@@ -284,15 +331,29 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                askQuestion(input);
+                askQuestion(input, voiceDraft);
               }
             }}
+            disabled={voice.state !== "idle"}
           />
+          <Tooltip label={voice.state === "recording" ? "Hentikan rekaman" : voice.state === "requesting" ? "Batalkan permintaan mikrofon" : "Rekam pertanyaan"}>
+            <ActionIcon
+              type="button"
+              size="lg"
+              variant={voice.state === "recording" ? "filled" : "light"}
+              color={voice.state === "recording" ? "red" : "blue"}
+              onClick={voice.state === "recording" || voice.state === "requesting" ? voice.stopRecording : voice.startRecording}
+              disabled={loading || voice.state === "transcribing"}
+              aria-label={voice.state === "recording" ? "Hentikan rekaman pertanyaan" : voice.state === "requesting" ? "Batalkan permintaan mikrofon" : "Rekam pertanyaan dengan mikrofon"}
+            >
+              {voice.state === "recording" || voice.state === "requesting" ? <IconPlayerStop size={18} /> : <IconMicrophone size={18} />}
+            </ActionIcon>
+          </Tooltip>
           <ActionIcon
             type="submit"
             size="lg"
             variant="filled"
-            disabled={!input.trim() || loading}
+            disabled={!input.trim() || loading || voice.state !== "idle"}
             aria-label="Kirim pertanyaan"
           >
             <IconSend size={18} />

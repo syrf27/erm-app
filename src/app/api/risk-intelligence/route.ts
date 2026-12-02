@@ -7,17 +7,17 @@ import { extractManagedEvidence } from "@/lib/risk-evidence-text";
 import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
 import { insightFingerprint, presentInsight, refreshInsight } from "@/lib/leadership-insight";
 import { leadershipInsightStore } from "@/lib/leadership-insight-store";
+import { configuredGroqKeys, fetchGroq } from "@/lib/groq-client";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 const model = process.env.GROQ_RISK_ASSIST_MODEL || process.env.GROQ_MODEL || "openai/gpt-oss-20b";
 
 async function suggest(task: string, facts: unknown) {
-  const key = process.env.GROQ_API_KEY;
-  if (!key) return { available: false, text: "Penyedia AI belum dikonfigurasi." };
+  if (!configuredGroqKeys().length) return { available: false, text: "Penyedia AI belum dikonfigurasi." };
   const base = (process.env.GROQ_API_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
-  const response = await fetch(`${base}/chat/completions`, {
-    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+  const response = await fetchGroq(`${base}/chat/completions`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model, temperature: 0.1, max_completion_tokens: 1800,
       ...(model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
       messages: [

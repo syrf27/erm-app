@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkPermission } from "@/lib/access-control";
 import { safePlainText } from "@/lib/ai-text";
+import { configuredGroqKeys, fetchGroq } from "@/lib/groq-client";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,8 +34,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const description = safePlainText(body?.description, 4000);
     if (!description) return NextResponse.json({ error: "Jelaskan risiko yang ingin dibantu" }, { status: 400 });
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: "GROQ_API_KEY belum dikonfigurasi" }, { status: 503 });
+    if (!configuredGroqKeys().length) return NextResponse.json({ error: "GROQ_API_KEY belum dikonfigurasi" }, { status: 503 });
 
     const lists = body?.lists ?? {};
     const system = `Anda adalah asisten manajemen risiko BPS. Buat DRAFT berdasarkan deskripsi pengguna, bukan fakta atau keputusan resmi. Pisahkan pernyataan risiko, penyebab, dan dampak; jangan menyebut preferensi respons sebagai dampak. Semua pilihan referensi harus persis dari daftar yang tersedia. Jika pengguna menyebut proses bisnis, pilih kegiatan/sasaran hanya bila hubungan induknya tersedia dan konsisten. Jika konteks, sumber, area dampak, atau level tidak cukup jelas, kembalikan string kosong; jangan mengarang. Hormati respons risiko yang secara eksplisit diminta pengguna. Kemungkinan dan dampak adalah saran awal berdasar kriteria, bukan hasil penetapan resmi. Kembalikan JSON valid saja tanpa markdown dengan bentuk:
@@ -42,9 +42,9 @@ export async function POST(request: NextRequest) {
 Jika konteks tidak jelas, biarkan sasaran/kegiatan/prosesBisnis kosong. Gunakan kalimat singkat dan mudah ditinjau manusia.`;
     const user = `Deskripsi pengguna:\n${description}\n\nDaftar pilihan konteks dan klasifikasi:\nSasaran:\n${candidateText(lists.sasaran ?? [])}\nKegiatan:\n${candidateText(lists.kegiatan ?? [], "sasaranId")}\nProses Bisnis:\n${candidateText(lists.prosesBisnis ?? [], "kegiatanId")}\nJenis Risiko:\n${candidateText(lists.jenisRisiko ?? [])}\nSumber Risiko:\n${candidateText(lists.sumberRisiko ?? [])}\nKategori Risiko:\n${candidateText(lists.kategori ?? [])}\nArea Dampak:\n${candidateText(lists.areaDampak ?? [])}\nLevel Kemungkinan:\n${candidateText(lists.levelKemungkinan ?? [])}\nLevel Dampak:\n${candidateText(lists.levelDampak ?? [])}\n\nPilih hanya hal yang didukung uraian. Jika frasa seperti 'jarang terjadi' sama dengan pilihan level, boleh sarankan level itu sebagai draf. Jika dampak hanya disebut 'tidak terlalu besar' tanpa kriteria yang cukup, jelaskan ketidakpastiannya pada catatan. Respons yang dinyatakan secara eksplisit, misalnya 'menerima risiko', harus diikuti. Pengguna akan memeriksa dan mengubah semua draf.`;
 
-    const response = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+    const response = await fetchGroq(`${GROQ_BASE_URL}/chat/completions`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model: GROQ_MODEL,
         temperature: 0.2,
@@ -53,6 +53,13 @@ Jika konteks tidak jelas, biarkan sasaran/kegiatan/prosesBisnis kosong. Gunakan 
         ...(GROQ_MODEL.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
       }),
     });
+    if (response.status === 429) {
+      const retryAfter = response.headers.get("retry-after");
+      return NextResponse.json(
+        { error: "Batas penggunaan AI Groq sedang tercapai. Coba lagi beberapa saat." },
+        { status: 429, headers: retryAfter ? { "Retry-After": retryAfter } : undefined }
+      );
+    }
     if (!response.ok) {
       console.error("Risk assistant provider error:", (await response.text()).slice(0, 1000));
       return NextResponse.json({ error: "Layanan AI tidak dapat digunakan saat ini" }, { status: 502 });

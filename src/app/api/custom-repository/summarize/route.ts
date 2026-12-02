@@ -4,6 +4,7 @@ import { checkPermission } from "@/lib/access-control";
 import { getStorageExtension, readFileFromStorage } from "@/lib/storage";
 import { generateAndStoreDocumentEmbedding } from "@/lib/embedding";
 import { invalidateResourceCache } from "@/lib/cache";
+import { configuredGroqKeys, fetchGroq } from "@/lib/groq-client";
 import { createWorker } from "tesseract.js";
 
 export const dynamic = "force-dynamic";
@@ -267,11 +268,10 @@ async function extractTextWithOcr(parser: any, pageCount?: number) {
   }
 }
 
-async function requestSummary(messages: { role: "system" | "user"; content: string }[], apiKey: string) {
-  const response = await fetch(GROQ_API_URL, {
+async function requestSummary(messages: { role: "system" | "user"; content: string }[]) {
+  const response = await fetchGroq(GROQ_API_URL, {
     method: "POST",
     headers: {
-      "Authorization": `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -301,7 +301,7 @@ async function requestSummary(messages: { role: "system" | "user"; content: stri
   return summary.trim();
 }
 
-async function summarizeDocument(documentTitle: string, extracted: ExtractedDocument, apiKey: string) {
+async function summarizeDocument(documentTitle: string, extracted: ExtractedDocument) {
   const systemPrompt =
     "Anda adalah AI asisten pembaca dokumen yang cerdas, ringkas, dan objektif. Buat ringkasan dalam Bahasa Indonesia yang mudah dipahami pengguna non-teknis. Jangan mengarang informasi yang tidak ada di dokumen.";
 
@@ -326,8 +326,7 @@ async function summarizeDocument(documentTitle: string, extracted: ExtractedDocu
             `Konten dokumen:\n${extracted.text}\n\n` +
             "Buat ringkasan dengan format: Ringkasan Singkat, Poin Penting, Informasi Tanggal/Nomor/Pihak Terkait jika ada, dan Relevansi dengan Manajemen Risiko jika ada.",
         },
-      ],
-      apiKey
+      ]
     );
   }
 
@@ -352,8 +351,7 @@ async function summarizeDocument(documentTitle: string, extracted: ExtractedDocu
               `Bagian ${index + 1} dari ${chunks.length}:\n\n${chunkSourceNote}${chunk}\n\n` +
               "Ringkas bagian ini secara padat. Pertahankan fakta, angka, tanggal, keputusan, pihak terkait, dan poin penting.",
           },
-        ],
-        apiKey
+        ]
       )
     );
   }
@@ -370,8 +368,7 @@ async function summarizeDocument(documentTitle: string, extracted: ExtractedDocu
             .join("\n\n")}\n\n` +
           "Gabungkan menjadi ringkasan final yang utuh, tidak repetitif, dan mudah dipahami. Gunakan format: Ringkasan Singkat, Poin Penting, Informasi Tanggal/Nomor/Pihak Terkait jika ada, dan Relevansi dengan Manajemen Risiko jika ada.",
       },
-    ],
-    apiKey
+    ]
   );
 }
 
@@ -540,13 +537,12 @@ export async function POST(request: NextRequest) {
     if (extractedDocument.isProbablyScanned || extractedDocument.charCount <= 50) {
       summary = buildUnreadableDocumentSummary(documentTitle, extractedDocument);
     } else {
-      const apiKey = process.env.GROQ_API_KEY;
-      if (!apiKey) {
+      if (!configuredGroqKeys().length) {
         return NextResponse.json({ error: "GROQ_API_KEY is not configured in .env.local or deployment environment" }, { status: 500 });
       }
 
       console.log(`[summarize-debug] Sending request to Groq (${SUMMARY_MODEL}) with adaptive summary strategy...`);
-      summary = await summarizeDocument(documentTitle, extractedDocument, apiKey);
+      summary = await summarizeDocument(documentTitle, extractedDocument);
     }
 
     const extractedTextForSearch =

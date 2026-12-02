@@ -1,5 +1,6 @@
 import { extractManagedEvidence } from "@/lib/risk-evidence-text";
 import { parseRtpTargetDate } from "@/lib/overdue-monitoring-reminders";
+import { configuredGroqKeys, fetchGroq } from "@/lib/groq-client";
 
 type Submitted = {
   targetOutput: string | null;
@@ -42,15 +43,15 @@ export function qualifyAutoDecision(candidate: AutoDecision, monitoring: Pick<Su
 
 export async function decideMonitoring(monitoring: Submitted): Promise<AutoDecision> {
   const review = (reason: string): AutoDecision => ({ verdict: "review", confidence: 0, reason });
-  if (!process.env.GROQ_API_KEY || !monitoring.targetOutput?.trim() || !monitoring.realisasiOutput?.trim() || !monitoring.dokumens.length) {
+  if (!configuredGroqKeys().length || !monitoring.targetOutput?.trim() || !monitoring.realisasiOutput?.trim() || !monitoring.dokumens.length) {
     return review("Target, realisasi, bukti, atau layanan AI belum tersedia.");
   }
   const evidence = await Promise.all(monitoring.dokumens.slice(0, 5).map(async (doc) => ({ title: doc.title, ...(await extractManagedEvidence(doc.url)) })));
   if (evidence.some((item) => !item.text || !/terbaca/i.test(item.status))) return review("Ada bukti yang tidak dapat dibaca.");
   const base = (process.env.GROQ_API_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
-  const response = await fetch(`${base}/chat/completions`, {
+  const response = await fetchGroq(`${base}/chat/completions`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: process.env.GROQ_RISK_ASSIST_MODEL || process.env.GROQ_MODEL || "openai/gpt-oss-20b",
       temperature: 0, max_completion_tokens: 900,
