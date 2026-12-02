@@ -29,7 +29,11 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
 
   const stopSpeech = useCallback(() => {
     speechTokenRef.current += 1;
-    if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    try {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    } catch {
+      // Some browsers can reject cancel while a voice is being initialized.
+    }
     setSpeakingId(null);
   }, []);
 
@@ -66,29 +70,27 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
     if (!openedRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) return;
     setHasSpeechSupport(true);
     stopSpeech();
-    const voice = window.speechSynthesis.getVoices().find((item) => /^id(?:-|$)/i.test(item.lang));
     const chunks = splitTutorSpeech(answer);
     if (!chunks.length) return;
     const token = speechTokenRef.current;
     const playChunk = (index: number) => {
       if (speechTokenRef.current !== token || !openedRef.current) return;
-      const utterance = new SpeechSynthesisUtterance(chunks[index]);
-      utterance.lang = "id-ID";
-      if (voice) utterance.voice = voice;
-      utterance.rate = 1;
-      utterance.onend = () => {
-        if (speechTokenRef.current !== token) return;
-        if (index + 1 < chunks.length) playChunk(index + 1);
-        else setSpeakingId((current) => current === messageId ? null : current);
-      };
-      utterance.onerror = (event) => {
-        if (speechTokenRef.current !== token) return;
-        setSpeakingId((current) => current === messageId ? null : current);
-        if (event.error !== "interrupted" && event.error !== "canceled") {
-          setError("Suara tidak dapat diputar. Jawaban tetap tersedia sebagai teks.");
-        }
-      };
       try {
+        const utterance = new SpeechSynthesisUtterance(chunks[index]);
+        utterance.lang = "id-ID";
+        utterance.rate = 1;
+        utterance.onend = () => {
+          if (speechTokenRef.current !== token) return;
+          if (index + 1 < chunks.length) playChunk(index + 1);
+          else setSpeakingId((current) => current === messageId ? null : current);
+        };
+        utterance.onerror = (event) => {
+          if (speechTokenRef.current !== token) return;
+          setSpeakingId((current) => current === messageId ? null : current);
+          if (event.error !== "interrupted" && event.error !== "canceled") {
+            setError("Suara tidak dapat diputar. Jawaban tetap tersedia sebagai teks.");
+          }
+        };
         window.speechSynthesis.speak(utterance);
       } catch {
         setSpeakingId(null);
