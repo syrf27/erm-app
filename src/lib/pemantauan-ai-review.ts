@@ -5,6 +5,17 @@ type EvidenceReviewInput = {
   dokumens: { title: string; url: string }[];
 };
 
+export const AUTOMATED_REVIEW_ACTOR = { email: "system:ai-review", name: "Otomasi telaah AI" } as const;
+
+export function wasAutomatedMonitoringDecision(monitoring: {
+  status: string;
+  finalizedBy?: string | null;
+  returnedBy?: string | null;
+} | null | undefined): boolean {
+  return (monitoring?.status === "FINAL" && monitoring.finalizedBy === AUTOMATED_REVIEW_ACTOR.name) ||
+    (monitoring?.status === "RETURNED" && monitoring.returnedBy === AUTOMATED_REVIEW_ACTOR.name);
+}
+
 // Keep the review tied to exactly the target, realization and evidence it assessed.
 export function evidenceReviewBasis(input: EvidenceReviewInput): string {
   return JSON.stringify({

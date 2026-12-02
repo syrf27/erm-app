@@ -39,6 +39,7 @@ import { FileDropUpload } from "@/components/file-drop-upload";
 import { useYear } from "@/lib/year-context";
 import { getSafeDocumentHref } from "@/lib/safe-url";
 import { AiFormattedText } from "@/components/ai-formatted-text";
+import { wasAutomatedMonitoringDecision } from "@/lib/pemantauan-ai-review";
 import {
   assessRisk,
   compareResidualToTolerance,
@@ -120,6 +121,8 @@ export default function PemantauanRisikoPage() {
   const [intelligenceReview, setIntelligenceReview] = useState("");
   const [reviewExpanded, setReviewExpanded] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [rtpLoading, setRtpLoading] = useState(false);
   const reviewRequest = useRef(0);
   const [rtpSuggestion, setRtpSuggestion] = useState("");
   const [evidenceSource, setEvidenceSource] = useState<"link" | "file" | "office" | null>(null);
@@ -212,6 +215,7 @@ export default function PemantauanRisikoPage() {
   const openForm = async (row: MonitoringRow) => {
     reviewRequest.current++;
     setReviewLoading(false);
+    setReviewError("");
     setSelected(row);
     setIntelligenceReview("");
     setReviewExpanded(false);
@@ -285,7 +289,7 @@ export default function PemantauanRisikoPage() {
     if (!selected) return;
     const request = ++reviewRequest.current;
     setReviewLoading(true);
-    setIntelligenceReview("");
+    setReviewError("");
     try {
       // Persist the evidence as a draft first, so the review can be attached to
       // the same monitoring revision and recovered by both user and admin.
@@ -306,7 +310,7 @@ export default function PemantauanRisikoPage() {
       if (request !== reviewRequest.current) return;
       setIntelligenceReview(result.reviewText || result.text);
     } catch (cause) {
-      if (request === reviewRequest.current) notifications.show({ title: "Telaah tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" });
+      if (request === reviewRequest.current) setReviewError(cause instanceof Error ? cause.message : "Telaah gagal. Coba lagi.");
     } finally {
       if (request === reviewRequest.current) setReviewLoading(false);
     }
@@ -552,6 +556,8 @@ export default function PemantauanRisikoPage() {
           uploadedName: payload.filename,
         } : doc);
       setDocs(updatedDocs);
+      setIntelligenceReview("");
+      setReviewError("");
       void reviewEvidence(updatedDocs);
     } catch (e: any) {
       notifications.show({ title: "Gagal upload", message: e?.message ?? "Gagal upload", color: "red" });
@@ -592,6 +598,8 @@ export default function PemantauanRisikoPage() {
       if (!res.ok) throw new Error(payload?.error || "Gagal mengambil presensi dari GOJAGS Office");
       const updatedDocs: DocForm[] = [...docs, { title: payload.title || title, url: payload.url, uploadedName: payload.filename || `${title}.pdf`, kind: "file" }];
       setDocs(updatedDocs);
+      setIntelligenceReview("");
+      setReviewError("");
       void reviewEvidence(updatedDocs);
       notifications.show({ title: "Presensi ditambahkan", message: "PDF daftar hadir GOJAGS Office masuk ke Bukti Pendukung.", color: "green" });
     } catch (e: any) {
@@ -767,9 +775,12 @@ export default function PemantauanRisikoPage() {
                   </Table.Td>
                   <Table.Td ta="center">{m?.dampakLabel ?? "-"}</Table.Td>
                   <Table.Td ta="center">
-                    <Badge color={statusColor(row.statusPemantauan)} variant="light">
-                      {PEMANTAUAN_STATUS_LABEL[row.statusPemantauan] ?? row.statusPemantauan}
-                    </Badge>
+                    <Stack gap={4} align="center">
+                      <Badge color={statusColor(row.statusPemantauan)} variant="light">
+                        {PEMANTAUAN_STATUS_LABEL[row.statusPemantauan] ?? row.statusPemantauan}
+                      </Badge>
+                      {wasAutomatedMonitoringDecision(m) && <Text size="xs" c="dimmed">Otomatis oleh AI</Text>}
+                    </Stack>
                   </Table.Td>
                   <Table.Td ta="center">
                     <Group gap={4} justify="center" wrap="nowrap">
@@ -796,7 +807,14 @@ export default function PemantauanRisikoPage() {
       </Card>
 
       <Drawer opened={reviewExpanded && !!intelligenceReview} onClose={() => setReviewExpanded(false)} title="Telaah bukti AI" position="right" size="lg" zIndex={310}>
-        <Text size="sm" c="dimmed" mb="md">Telaah ini menjelaskan kecocokan bukti dengan target. Keputusan pengajuan tercatat secara terpisah.</Text>
+        <Group justify="space-between" align="flex-start" gap="sm" mb="md" wrap="wrap">
+          <Text size="sm" c="dimmed" style={{ flex: "1 1 220px" }}>Telaah ini menjelaskan kecocokan bukti dengan target. Keputusan pengajuan tercatat secara terpisah.</Text>
+          {selected && (canEdit || selected.monitoring?.status === "SUBMITTED") &&
+            <Button size="xs" variant="default" loading={reviewLoading}
+              disabled={uploading || saving || !form.realisasiOutput.trim() || !docs.some((doc) => doc.url.trim())}
+              onClick={() => void reviewEvidence()}>Periksa ulang</Button>}
+        </Group>
+        {reviewLoading && <Group gap="xs" mb="sm" aria-live="polite"><Loader size="xs" /><Text size="sm">Memperbarui telaah bukti...</Text></Group>}
         <AiFormattedText text={intelligenceReview} />
       </Drawer>
 
@@ -830,15 +848,15 @@ export default function PemantauanRisikoPage() {
                 <Text size="xs">Target output: {selected.rtp?.targetOutput ?? "-"}</Text>
                 <Text size="xs">PJ: {selected.rtp?.penanggungJawab ?? "-"}</Text>
               </Group>
-              <Button mt="sm" size="xs" variant="subtle" loading={reviewLoading} onClick={async () => {
-                setReviewLoading(true);
+              <Button mt="sm" size="xs" variant="subtle" loading={rtpLoading} onClick={async () => {
+                setRtpLoading(true);
                 try {
                   const response = await fetch("/api/risk-intelligence", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "rtp", riskId: selected.riskId }) });
                   const result = await response.json();
                   if (!response.ok) throw new Error(result.error || "Gagal membuat saran RTP");
                   setRtpSuggestion(result.text);
                 } catch (cause) { notifications.show({ title: "Saran tidak tersedia", message: cause instanceof Error ? cause.message : "Coba lagi", color: "orange" }); }
-                finally { setReviewLoading(false); }
+                finally { setRtpLoading(false); }
               }}>Lihat alternatif RTP dari AI</Button>
               {rtpSuggestion && <Alert mt="sm" color="blue" title="Alternatif tindakan untuk ditinjau"><AiFormattedText text={rtpSuggestion} /></Alert>}
             </Card>
@@ -871,30 +889,21 @@ export default function PemantauanRisikoPage() {
             description="Tulis satu atau beberapa hasil. Gunakan baris baru, tanda •, atau nomor untuk membuat daftar."
             placeholder={"1. Hasil pertama\n2. Hasil berikutnya"}
             value={form.realisasiOutput}
-            onChange={(e) => { setIntelligenceReview(""); setForm({ ...form, realisasiOutput: e.currentTarget.value }); }}
+            onChange={(e) => { setIntelligenceReview(""); setReviewError(""); setForm({ ...form, realisasiOutput: e.currentTarget.value }); }}
             minRows={3}
             autosize
             disabled={!canEdit}
           />
-          {selected && (canEdit || selected.monitoring?.status === "SUBMITTED") && <Group align="center"><Button variant="light" loading={reviewLoading} disabled={uploading || saving} onClick={() => void reviewEvidence()}>{intelligenceReview ? "Telaah ulang target dan realisasi dengan AI" : "Telaah target dan bukti dengan AI"}</Button><Text size="xs" c="dimmed">Pengajuan yang memenuhi ambang tinggi dapat diproses otomatis; lainnya ditinjau Admin.</Text></Group>}
-          {reviewLoading && <Alert color="blue" title="Menelaah bukti pendukung"><Group gap="xs"><Loader size="xs" /><Text size="sm">Membaca berkas dan membandingkannya dengan target serta realisasi...</Text></Group></Alert>}
-          {intelligenceReview && <Card withBorder padding="sm">
-            <Group justify="space-between" gap="sm">
-              <div><Text size="sm" fw={600}>Telaah bukti AI tersedia</Text><Text size="xs" c="dimmed">Buka saat diperlukan untuk melihat alasan dan batasan telaah.</Text></div>
-              <Button size="xs" variant="light" onClick={() => setReviewExpanded(true)}>Lihat telaah</Button>
-            </Group>
-          </Card>}
-
           <Divider label="Bukti pendukung" labelPosition="left" />
           <Stack gap="sm">
             {docs.map((doc, idx) => (
               <Card key={idx} withBorder padding="sm">
                 <Group justify="space-between" mb={6}>
                   <Text size="xs" fw={700} c="dimmed">Bukti pendukung #{idx + 1} · {doc.kind === "link" ? "Tautan" : "Berkas"}</Text>
-                  <Button size="compact-xs" variant="subtle" color="red" disabled={!canEdit} onClick={() => { setIntelligenceReview(""); setDocs((p) => p.filter((_, i) => i !== idx)); }}>Hapus</Button>
+                  <Button size="compact-xs" variant="subtle" color="red" disabled={!canEdit} onClick={() => { setIntelligenceReview(""); setReviewError(""); setDocs((p) => p.filter((_, i) => i !== idx)); }}>Hapus</Button>
                 </Group>
-                <TextInput label="Judul" value={doc.title} onChange={(e) => { const v = e.currentTarget.value; setIntelligenceReview(""); setDocs((p) => p.map((d, i) => i === idx ? { ...d, title: v } : d)); }} disabled={!canEdit} />
-                {doc.kind === "link" ? <TextInput mt="xs" label="URL" value={doc.url} onChange={(e) => { const v = e.currentTarget.value; setIntelligenceReview(""); setDocs((p) => p.map((d, i) => i === idx ? { ...d, url: v } : d)); }} disabled={!canEdit} /> : <Stack mt="xs" gap={4}>
+                <TextInput label="Judul" value={doc.title} onChange={(e) => { const v = e.currentTarget.value; setIntelligenceReview(""); setReviewError(""); setDocs((p) => p.map((d, i) => i === idx ? { ...d, title: v } : d)); }} disabled={!canEdit} />
+                {doc.kind === "link" ? <TextInput mt="xs" label="URL" value={doc.url} onChange={(e) => { const v = e.currentTarget.value; setIntelligenceReview(""); setReviewError(""); setDocs((p) => p.map((d, i) => i === idx ? { ...d, url: v } : d)); }} disabled={!canEdit} /> : <Stack mt="xs" gap={4}>
                   {canEdit && <FileDropUpload size="sm" loading={uploading} currentFileName={doc.uploadedName || undefined} onFileSelect={(file) => uploadDoc(file, idx)} />}
                   {doc.url && <Text size="xs" component="a" href={getSafeDocumentHref(doc.url) ?? undefined} target="_blank" rel="noopener noreferrer" c="blue"><IconFileText size={12} /> {doc.uploadedName || "Buka dokumen"} <IconExternalLink size={10} /></Text>}
                 </Stack>}
@@ -930,6 +939,31 @@ export default function PemantauanRisikoPage() {
               ))}
             </Stack>
           </Card>}
+          {selected && (canEdit || selected.monitoring?.status === "SUBMITTED" || intelligenceReview) && (
+            <Card withBorder padding="sm">
+              <Group justify="space-between" align="center" gap="md" wrap="wrap">
+                <Stack gap={2} style={{ flex: "1 1 260px" }}>
+                  <Text size="sm" fw={600}>Telaah bukti</Text>
+                  <Text size="xs" c="dimmed" aria-live="polite">
+                    {reviewLoading ? "AI sedang membandingkan bukti dengan target dan realisasi."
+                      : intelligenceReview ? "Hasil telaah tersedia. Buka untuk melihat alasan dan hal yang perlu diverifikasi."
+                      : "Periksa kesesuaian berkas dan realisasi sebelum mengajukan pemantauan."}
+                  </Text>
+                  {reviewError && <Text size="xs" c="red" role="alert">Telaah belum berhasil: {reviewError}</Text>}
+                </Stack>
+                <Group gap="xs" wrap="wrap">
+                  {intelligenceReview ? <Button size="sm" variant="light" onClick={() => setReviewExpanded(true)}>Lihat hasil</Button>
+                    : (canEdit || selected.monitoring?.status === "SUBMITTED") && (
+                    <Button size="sm" variant="light" loading={reviewLoading}
+                      disabled={uploading || saving || !form.realisasiOutput.trim() || !docs.some((doc) => doc.url.trim())}
+                      onClick={() => void reviewEvidence()}>Periksa dengan AI</Button>
+                  )}
+                </Group>
+              </Group>
+              {!intelligenceReview && !reviewLoading && (!form.realisasiOutput.trim() || !docs.some((doc) => doc.url.trim())) &&
+                <Text size="xs" c="dimmed" mt="xs">Isi realisasi output dan tambahkan bukti untuk menjalankan telaah.</Text>}
+            </Card>
+          )}
 
           <Divider label="Risiko Residual Harapan" labelPosition="left" />
           <Grid>
@@ -977,8 +1011,10 @@ export default function PemantauanRisikoPage() {
             </Grid.Col>
           </Grid>
 
+          {selected?.monitoring?.status === "FINAL" && wasAutomatedMonitoringDecision(selected.monitoring) &&
+            <Alert color="blue" title="Disetujui otomatis oleh AI">Alasan keputusan tercatat di riwayat pengajuan.</Alert>}
           {selected?.monitoring?.returnReason && (
-            <Alert color="orange" title="Catatan penolakan dari Admin">
+            <Alert color="orange" title={wasAutomatedMonitoringDecision(selected.monitoring) ? "Dikembalikan otomatis oleh AI" : "Catatan penolakan dari Admin"}>
               {selected.monitoring.returnReason}
             </Alert>
           )}
@@ -996,9 +1032,12 @@ export default function PemantauanRisikoPage() {
                     const snapshot = details.snapshot;
                     const label = event.action === "REJECT" ? "Ditolak" : event.action === "APPROVE" ? "Disetujui" : "Diajukan";
                     return <Card key={event.id} withBorder padding="sm">
-                      <Group justify="space-between"><Text fw={700}>{label}</Text><Text size="xs" c="dimmed">{new Date(event.timestamp).toLocaleString("id-ID")}</Text></Group>
+                      <Group justify="space-between" gap="xs" wrap="wrap">
+                        <Group gap="xs"><Text fw={700}>{label}</Text>{details.automated === true && <Badge size="xs" variant="outline">Otomatis oleh AI</Badge>}</Group>
+                        <Text size="xs" c="dimmed">{new Date(event.timestamp).toLocaleString("id-ID")}</Text>
+                      </Group>
                       <Text size="xs" c="dimmed">Oleh {event.userName}</Text>
-                      {details.alasan && <Text size="sm" mt="xs">Catatan: {details.alasan}</Text>}
+                      {(details.alasan || details.reason) && <Text size="sm" mt="xs">Alasan: {details.alasan || details.reason}</Text>}
                       {snapshot && <Stack gap={4} mt="xs">
                         <Text size="sm">Target waktu: {snapshot.targetWaktu || "-"}</Text>
                         <Text size="sm">Target output: {snapshot.targetOutput || "-"}</Text>

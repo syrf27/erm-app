@@ -6,6 +6,7 @@ import { invalidateResourceCache } from "@/lib/cache";
 import { logAudit } from "@/lib/audit-log";
 import { submitMonitoring, finalizeMonitoring, notifyObligation } from "@/lib/pemantauan-service";
 import { decideMonitoring } from "@/lib/monitoring-auto-decision";
+import { AUTOMATED_REVIEW_ACTOR } from "@/lib/pemantauan-ai-review";
 import { prisma } from "@/lib/prisma";
 import { DomainError } from "@/lib/risk-register-service";
 import { isSafeAppUrl } from "@/lib/safe-url";
@@ -65,7 +66,7 @@ export async function POST(request: NextRequest) {
     let autoDecision: "approved" | "returned" | "review" = "review";
     try {
       const decision = await decideMonitoring(monitoring);
-      const systemActor = { email: "system:ai-review", name: "Otomasi telaah AI" };
+      const systemActor = AUTOMATED_REVIEW_ACTOR;
       if (decision.verdict === "approve") {
         const result = await finalizeMonitoring({ monitoringId: monitoring.id, expectedVersion: monitoring.version, actor: systemActor });
         autoDecision = "approved";
