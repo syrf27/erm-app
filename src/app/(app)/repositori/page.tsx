@@ -454,7 +454,7 @@ export default function RepositoryPage() {
         }}
       >
         <Card withBorder padding="0" radius="md" style={{ overflow: "hidden", minWidth: 0 }}>
-          <Group p="md" gap="sm" align="flex-end" justify="space-between" wrap="wrap">
+          <Group p="md" gap="sm" align="center" justify="space-between" wrap="wrap">
             <Group gap="xs" align="center" wrap="nowrap">
               <ThemeIcon color="blue" variant="light" size="md" radius="md">
                 <IconFileSearch size={18} />
