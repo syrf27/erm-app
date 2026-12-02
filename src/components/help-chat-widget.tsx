@@ -68,7 +68,7 @@ function renderTutorText(content: string) {
   });
 }
 
-export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+export function HelpChatWidget({ opened, onClose, surface = "dock" }: { opened: boolean; onClose?: () => void; surface?: "dock" | "page" }) {
   const pathname = usePathname();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [input, setInput] = useState("");
@@ -203,8 +203,8 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
 
   return (
     <Paper
-      withBorder={false}
-      radius={0}
+      withBorder={surface === "page"}
+      radius={surface === "page" ? "md" : 0}
       style={{
         height: "100%",
         display: "flex",
@@ -215,20 +215,22 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
       <Group justify="space-between" px="md" py="sm" bg="var(--mantine-color-blue-light)">
         <Stack gap={0}>
           <Text fw={700} size="sm">
-            AI Tutor
+            {surface === "page" ? "Riska" : "AI Tutor"}
           </Text>
           <Text size="xs" c="dimmed">
             Belajar dari pedoman dan panduan aplikasi
           </Text>
         </Stack>
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          onClick={() => { leaveVoice(); onClose(); }}
-          aria-label="Tutup AI Tutor"
-        >
-          <IconX size={18} />
-        </ActionIcon>
+        {surface === "dock" && (
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            onClick={() => { leaveVoice(); onClose?.(); }}
+            aria-label="Tutup AI Tutor"
+          >
+            <IconX size={18} />
+          </ActionIcon>
+        )}
       </Group>
 
       {voiceMode ? (

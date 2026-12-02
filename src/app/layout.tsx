@@ -63,6 +63,11 @@ export default async function RootLayout({
                       meta: { label: "Akademi Risiko" },
                     },
                     {
+                      name: "ai-tutor",
+                      list: "/ai-tutor",
+                      meta: { label: "AI Tutor" },
+                    },
+                    {
                       name: "manajemen-risiko",
                       meta: { label: "Manajemen Risiko" },
                     },

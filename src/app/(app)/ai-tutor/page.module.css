@@ -1,0 +1,21 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 880px);
+  height: calc(100dvh - 92px);
+  min-height: 500px;
+  margin: 0 auto;
+}
+
+.conversation {
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 48em) {
+  .page {
+    height: calc(100dvh - 76px);
+    min-height: 0;
+  }
+}

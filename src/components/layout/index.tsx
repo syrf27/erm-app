@@ -62,6 +62,7 @@ import {
   IconX,
   IconSchool,
   IconBulb,
+  IconRobot,
 } from "@tabler/icons-react";
 import { Breadcrumb } from "../breadcrumb";
 import { YearProvider, useYear } from "@/lib/year-context";
@@ -158,6 +159,11 @@ const menuItems: MenuItem[] = [
     label: "Akademi Risiko",
     icon: <IconSchool size={18} />,
     href: "/akademi-risiko",
+  },
+  {
+    label: "AI Tutor",
+    icon: <IconRobot size={18} />,
+    href: "/ai-tutor",
   },
   {
     label: "Admin",
@@ -666,6 +672,7 @@ function LayoutContent({ children }: PropsWithChildren) {
   const [mounted, setMounted] = useState(false);
   const [tourNavigationOpen, setTourNavigationOpen] = useState(false);
   const [tutorOpened, setTutorOpened] = useState(false);
+  const tutorPageActive = pathname === "/ai-tutor";
   const [notificationsList, setNotificationsList] = useState<any[]>([]);
   const shouldShowBreadcrumb =
     pathname.startsWith("/manajemen-risiko/penetapan-konteks") ||
@@ -826,7 +833,7 @@ function LayoutContent({ children }: PropsWithChildren) {
       aside={{
         width: { base: "100%", md: 400 },
         breakpoint: "md",
-        collapsed: { desktop: !tutorOpened, mobile: !tutorOpened },
+        collapsed: { desktop: !tutorOpened || tutorPageActive, mobile: !tutorOpened || tutorPageActive },
       }}
       padding={{ base: "xs", sm: "md" }}
     >
@@ -1256,7 +1263,7 @@ function LayoutContent({ children }: PropsWithChildren) {
       </AppShell.Navbar>
 
       <AppShell.Aside withBorder>
-        <HelpChatWidget opened={tutorOpened} onClose={() => setTutorOpened(false)} />
+        <HelpChatWidget opened={tutorOpened && !tutorPageActive} onClose={() => setTutorOpened(false)} />
       </AppShell.Aside>
 
       <AppShell.Main>
@@ -1264,7 +1271,7 @@ function LayoutContent({ children }: PropsWithChildren) {
         {children}
       </AppShell.Main>
 
-      <FloatingToolsMenu hidden={tutorOpened} />
+      <FloatingToolsMenu hidden={tutorOpened || tutorPageActive} />
       <RiskAiWidget />
 
       <WelcomeTour
