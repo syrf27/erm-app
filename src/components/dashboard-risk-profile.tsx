@@ -1,4 +1,4 @@
-import { Box, Group, Paper, Progress, SimpleGrid, Stack, Text } from "@mantine/core";
+import { Box, Group, Paper, Progress, RingProgress, SimpleGrid, Stack, Text } from "@mantine/core";
 
 type Count = { nama: string; count: number };
 type Scores = { actualAvg: number | null; residualAvg: number | null; count: number };
@@ -27,29 +27,50 @@ function Gauge({ score }: { score: number | null }) {
   );
 }
 
-function Distribution({ title, rows, caption }: { title: string; rows: (Count & { color: string })[]; caption: string }) {
+type Segment = Count & { color: string };
+
+function Composition({ title, rows, caption, chart }: {
+  title: string; rows: Segment[]; caption: string; chart: "ring" | "bar";
+}) {
   const total = rows.reduce((sum, row) => sum + row.count, 0);
+  const segments = rows.map(row => ({ ...row, value: total ? row.count * 100 / total : 0 }));
+  const percent = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
   return (
     <Paper withBorder radius="md" p="lg">
-      <Text component="h3" mt={0} mb={0} fw={700}>{title}</Text>
+      <Text component="h3" m={0} fw={700}>{title}</Text>
       <Text size="xs" c="dimmed" mb="md">{caption}</Text>
-      <Stack gap="xs">
-        {total ? rows.map(({ nama, count, color }) => (
-          <Box key={nama}>
-            <Group justify="space-between" mb={3}>
-              <Text size="sm">{nama}</Text><Text size="sm" fw={600}>{count}</Text>
+      {total === 0 ? <Text size="sm" c="dimmed">Belum ada data pada periode ini.</Text> : (
+        <Stack gap="sm">
+          {chart === "ring" ? (
+            <RingProgress mx="auto" size={116} thickness={13} sections={segments}
+              label={<Text ta="center" fw={700}>{total}<Text component="span" display="block" size="xs" c="dimmed">risiko</Text></Text>} />
+          ) : (
+            <>
+              <Text size="sm"><Text span fw={700}>{total}</Text> evaluasi</Text>
+              <Progress.Root size={24} radius="sm" aria-hidden="true">
+                {segments.map(row => <Progress.Section key={row.nama} color={row.color} value={row.value} />)}
+              </Progress.Root>
+            </>
+          )}
+          {segments.map(row => (
+            <Group key={row.nama} justify="space-between" wrap="nowrap" gap="xs">
+              <Group gap={7} wrap="nowrap">
+                <Box aria-hidden style={{ backgroundColor: row.color, width: 9, height: 9, borderRadius: 2, flexShrink: 0 }} />
+                <Text size="sm">{row.nama}</Text>
+              </Group>
+              <Text size="sm" fw={600} style={{ whiteSpace: "nowrap" }}>{row.count} <Text span size="xs" c="dimmed">({percent.format(row.value / 100)})</Text></Text>
             </Group>
-            <Progress value={100 * count / total} color={color} size={5} aria-label={nama} />
-          </Box>
-        )) : <Text size="sm" c="dimmed">Belum ada data pada periode ini.</Text>}
-      </Stack>
+          ))}
+        </Stack>
+      )}
     </Paper>
   );
 }
 
-const responseLabels: Record<string, string> = {
-  menerima: "Menerima", mengurangi: "Mengurangi", menghindari: "Menghindari",
-  mentransfer: "Mengalihkan", "Tidak terkategori": "Belum ditentukan",
+const responseStyles: Record<string, [string, string]> = {
+  menerima: ["Menerima", "#1c7ed6"], mengurangi: ["Mengurangi", "#087f8c"],
+  menghindari: ["Menghindari", "#845ec2"], mentransfer: ["Mengalihkan", "#cf7925"],
+  "Tidak terkategori": ["Belum ditentukan", "#868e96"],
 };
 
 export function DashboardRiskProfile({ scores, levels, responses }: {
@@ -65,10 +86,11 @@ export function DashboardRiskProfile({ scores, levels, responses }: {
         <Text ta="center" fw={750} fz={30} lh={1.1}>{format(scores.residualAvg)} <Text span size="sm" c="dimmed">/ 25</Text></Text>
         <Text ta="center" size="sm" c="dimmed" mt={6}>Rata-rata skor aktual {format(scores.actualAvg)}</Text>
       </Paper>
-      <Distribution title="Tingkat risiko aktual" caption="Jumlah risiko per tingkat sebelum pengendalian" rows={levels} />
-      <Distribution title="Respons risiko" caption="Pilihan penanganan pada evaluasi risiko" rows={responses.map(row => ({
-        ...row, nama: responseLabels[row.nama] ?? row.nama, color: row.nama === "Tidak terkategori" ? "gray" : "blue",
-      }))} />
+      <Composition chart="ring" title="Tingkat risiko aktual" caption="Jumlah risiko per tingkat sebelum pengendalian" rows={levels} />
+      <Composition chart="bar" title="Respons risiko" caption="Proporsi pilihan penanganan pada evaluasi risiko" rows={responses.map(row => {
+        const [nama, color] = responseStyles[row.nama] ?? [row.nama, "#65748a"];
+        return { ...row, nama, color };
+      })} />
     </SimpleGrid>
   );
 }

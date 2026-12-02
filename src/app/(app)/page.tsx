@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Title, Text, Paper, SimpleGrid, Group, Stack, Box, Badge,
-  Progress, Table, ThemeIcon, Center, Loader, Alert, Tooltip, Divider, ScrollArea,
+  Progress, Timeline, Table, ThemeIcon, Center, Loader, Alert, Tooltip, Divider, ScrollArea,
 } from "@mantine/core";
 import {
   IconAlertTriangle, IconClipboardList, IconChartBar,
@@ -208,9 +208,9 @@ export default function DashboardPage() {
 
       </SimpleGrid>
 
-      <SimpleGrid cols={{ base: 1, lg: 3 }} spacing="lg">
+      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
         {/* Top risks table */}
-        <Paper withBorder radius="md" p="lg" shadow="xs" style={{ gridColumn: "span 2" }}>
+        <Paper withBorder radius="md" p="lg" shadow="xs">
           <Group justify="space-between" mb="md">
             <Text fw={700}>Risiko Residual di Atas Selera</Text>
             <ThemeIcon variant="light" color="red" radius="md"><IconListCheck size={18} /></ThemeIcon>
@@ -248,32 +248,16 @@ export default function DashboardPage() {
             <Text fw={700}>Progres Proses MR</Text>
             <ThemeIcon variant="light" color="indigo" radius="md"><IconTargetArrow size={18} /></ThemeIcon>
           </Group>
-          <Stack gap="md">
-            {stats.funnel.map((f: any, i: number) => {
-              const colors = ["red", "orange", "yellow", "teal"];
-              return (
-                <Box key={f.tahap}>
-                  <Group justify="space-between" mb={4}>
-                    <Group gap={6}>
-                      <ThemeIcon size={20} radius="xl" variant="light" color={colors[i]}>
-                        <Text size="10px" fw={700}>{i + 1}</Text>
-                      </ThemeIcon>
-                      <Text size="sm">{f.tahap}</Text>
-                    </Group>
-                    <Text size="sm" fw={700}>{f.total ? `${f.count}/${f.total}` : f.count}</Text>
-                  </Group>
-                  <Progress value={f.coveragePercent ?? 0} color={colors[i]} size="md" radius="sm" />
-                </Box>
-              );
-            })}
-          </Stack>
-          <Divider my="md" />
-          <Group justify="space-between">
-            <Text size="xs" c="dimmed">RTP dengan hasil terverifikasi</Text>
-            <Badge color={stats.treatmentOutcomes.assessed ? "teal" : "gray"} variant="light">
-              {stats.treatmentOutcomes.totalPlans ? `${stats.treatmentOutcomes.assessed}/${stats.treatmentOutcomes.totalPlans}` : "Tidak ada RTP"}
-            </Badge>
-          </Group>
+          <Timeline bulletSize={18} lineWidth={2}>
+            {stats.funnel.map((stage: { tahap: string; count: number; total: number; coveragePercent: number | null }, index: number) => (
+              <Timeline.Item key={stage.tahap} title={stage.tahap} bullet={<Text size="10px">{index + 1}</Text>}>
+                <Group justify="space-between" mt={3}>
+                  <Text size="xs" c="dimmed">{stage.count} dari {stage.total} {stage.tahap === "Hasil pemantauan final" ? "RTP" : "risiko"}</Text>
+                  <Text size="sm" fw={600}>{stage.coveragePercent == null ? "—" : stage.coveragePercent + "%"}</Text>
+                </Group>
+              </Timeline.Item>
+            ))}
+          </Timeline>
         </Paper>
       </SimpleGrid>
     </Stack>
