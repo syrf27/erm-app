@@ -1,0 +1,20 @@
+.stage{display:flex;flex:1;min-height:0;flex-direction:column;background:var(--mantine-color-body);color:var(--mantine-color-text)}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--mantine-color-default-border)}
+.statusDot{width:8px;height:8px;border-radius:50%;background:var(--mantine-color-gray-5)}
+.statusActive{background:var(--mantine-color-blue-6);box-shadow:0 0 0 4px var(--mantine-color-blue-light)}
+.main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:28px 20px}
+.voiceMark{width:min(100%,270px);height:180px;display:flex;align-items:center;justify-content:center;border:1px solid var(--mantine-color-default-border);border-radius:100px;background:var(--mantine-color-blue-light);transition:background .2s,border-color .2s}
+.listening{border-color:var(--mantine-color-blue-4)}
+.talking{background:var(--mantine-color-cyan-light);border-color:var(--mantine-color-cyan-4)}
+.waveform{display:flex;align-items:center;justify-content:center;gap:3px;height:96px;width:210px}
+.bar{display:block;flex:none;width:4px;height:8px;border-radius:4px;background:var(--mantine-color-blue-6);transition:height 65ms ease-out}
+.speaking .bar{background:var(--mantine-color-cyan-7);animation:voice-bars 780ms ease-in-out infinite alternate}
+.processing .bar{animation:voice-bars 1250ms ease-in-out infinite alternate;opacity:.6}
+.stateText{text-align:center;display:grid;gap:3px}
+.transcript,.answer{align-self:stretch;border:1px solid var(--mantine-color-default-border);border-radius:12px;padding:12px 14px;display:grid;gap:5px;background:var(--mantine-color-default)}
+.answer{background:var(--mantine-color-blue-light)}
+.error{max-width:340px}
+.controls{padding:18px 20px 22px;border-top:1px solid var(--mantine-color-default-border);display:grid;justify-items:center;gap:12px}
+.controls button{min-width:190px}
+@keyframes voice-bars{from{height:9px}to{height:55px}}
+@media(prefers-reduced-motion:reduce){.voiceMark,.bar{transition:none}.speaking .bar,.processing .bar{animation:none}}

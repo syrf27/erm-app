@@ -14,8 +14,9 @@ import {
   Textarea,
   Tooltip,
 } from "@mantine/core";
-import { IconMicrophone, IconPlayerStop, IconSend, IconVolume, IconVolumeOff, IconX } from "@tabler/icons-react";
+import { IconMicrophone, IconSend, IconVolume, IconVolumeOff, IconX } from "@tabler/icons-react";
 import { useTutorVoice } from "@/components/use-tutor-voice";
+import { TutorVoiceStage } from "@/components/tutor-voice-stage";
 
 type ChatRole = "assistant" | "user";
 
@@ -74,12 +75,17 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
   const [loading, setLoading] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([welcomeMessage]);
-  const [voiceDraft, setVoiceDraft] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(false);
+  const [voiceQuestion, setVoiceQuestion] = useState<string | null>(null);
+  const [voiceAnswer, setVoiceAnswer] = useState<string | null>(null);
+  const voiceModeRef = useRef(false);
+  const voiceSessionRef = useRef(0);
+  const askQuestionRef = useRef<(question: string, speakResponse: boolean) => Promise<void>>(async () => {});
   const activePathRef = useRef(pathname);
   useEffect(() => { activePathRef.current = pathname; }, [pathname]);
   const onTranscript = useCallback((text: string) => {
-    setInput(text);
-    setVoiceDraft(true);
+    setVoiceQuestion(text);
+    void askQuestionRef.current(text, true);
   }, []);
   const voice = useTutorVoice(opened, pathname, onTranscript);
 
@@ -114,8 +120,8 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
 
     voice.stopSpeech();
     const requestPath = pathname;
+    const requestVoiceSession = voiceSessionRef.current;
     setInput("");
-    setVoiceDraft(false);
     setLoading(true);
     setMessages((current) => [
       ...current,
@@ -146,26 +152,54 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
           voiceReply: speakResponse,
         },
       ]);
-      if (speakResponse && activePathRef.current === requestPath) voice.speak(answerId, answer);
+      if (speakResponse && activePathRef.current === requestPath && voiceModeRef.current && voiceSessionRef.current === requestVoiceSession) {
+        setVoiceAnswer(answer);
+        voice.speak(answerId, answer);
+      }
 
       if (Array.isArray(data?.suggestions)) {
         setSuggestions(data.suggestions);
       }
     } catch (error: any) {
+      const message = error?.message || "Maaf, bantuan belum bisa dibuka sekarang. Silakan coba lagi sebentar.";
+      if (speakResponse && voiceModeRef.current && voiceSessionRef.current === requestVoiceSession) setVoiceAnswer(message);
       setMessages((current) => [
         ...current,
         {
           id: createId(),
           role: "assistant",
-          content:
-            error?.message ||
-            "Maaf, bantuan belum bisa dibuka sekarang. Silakan coba lagi sebentar.",
+          content: message,
         },
       ]);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => { askQuestionRef.current = askQuestion; });
+
+  const leaveVoice = () => {
+    voiceModeRef.current = false;
+    voiceSessionRef.current += 1;
+    voice.cancelRecording();
+    voice.stopSpeech();
+    setVoiceMode(false);
+  };
+
+  const startVoice = () => {
+    voiceModeRef.current = true;
+    voiceSessionRef.current += 1;
+    setVoiceMode(true);
+    setVoiceQuestion(null);
+    setVoiceAnswer(null);
+    void voice.startRecording();
+  };
+
+  const voicePhase = voice.state === "requesting" ? "requesting"
+    : voice.state === "recording" ? "recording"
+    : voice.state === "transcribing" ? "transcribing"
+    : loading ? "thinking"
+    : voice.speakingId ? "speaking" : "ready";
 
   return (
     <Paper
@@ -190,13 +224,28 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
         <ActionIcon
           variant="subtle"
           color="gray"
-          onClick={onClose}
+          onClick={() => { leaveVoice(); onClose(); }}
           aria-label="Tutup AI Tutor"
         >
           <IconX size={18} />
         </ActionIcon>
       </Group>
 
+      {voiceMode ? (
+        <TutorVoiceStage
+          phase={voicePhase}
+          stream={voice.mediaStream}
+          question={voiceQuestion}
+          answer={voiceAnswer}
+          error={voice.error}
+          canSpeak={voice.hasSpeechSupport}
+          onStart={startVoice}
+          onStop={voice.stopRecording}
+          onSilence={voice.stopSpeech}
+          onReplay={() => { if (voiceAnswer) voice.speak(createId(), voiceAnswer); }}
+          onBack={leaveVoice}
+        />
+      ) : <>
       <ScrollArea viewportRef={viewportRef} px="md" py="sm" style={{ flex: 1 }}>
         <Stack gap="sm">
           {messages.map((message) => (
@@ -224,7 +273,7 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
                 }}
               >
                 {renderTutorText(message.content)}
-                {message.voiceReply && voice.hasIndonesianVoice && (
+                {message.voiceReply && voice.hasSpeechSupport && (
                   <Tooltip label={voice.speakingId === message.id ? "Hentikan suara" : "Bacakan lagi"}>
                     <ActionIcon
                       size="sm"
@@ -290,37 +339,19 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
         </Stack>
       )}
 
-      {(voice.state !== "idle" || voice.error || voiceDraft) && (
-        <Stack gap={2} px="md" pb="xs" aria-live="polite">
-          {voice.state === "requesting" && <Text size="xs" c="dimmed">Menunggu izin mikrofon...</Text>}
-          {voice.state === "recording" && (
-            <>
-              <Text size="xs" c="red">Merekam pertanyaan · tekan berhenti jika selesai (maks. 60 detik)</Text>
-              <Text size="xs" c="dimmed">Rekaman dikirim ke Groq untuk transkripsi; aplikasi tidak menyimpannya.</Text>
-            </>
-          )}
-          {voice.state === "transcribing" && <Text size="xs" c="dimmed">Mengubah suara menjadi teks...</Text>}
-          {voiceDraft && voice.state === "idle" && <Text size="xs" c="dimmed">Periksa hasil transkripsi, lalu kirim pertanyaan.</Text>}
-          {voice.error && <Text size="xs" c="red" role="alert">{voice.error}</Text>}
-        </Stack>
-      )}
-
       <Box
         component="form"
         px="md"
         pb="md"
         onSubmit={(event) => {
           event.preventDefault();
-          askQuestion(input, voiceDraft);
+          askQuestion(input);
         }}
       >
         <Group align="flex-end" gap="xs" wrap="nowrap">
           <Textarea
             value={input}
-            onChange={(event) => {
-              setInput(event.currentTarget.value);
-              if (!event.currentTarget.value.trim()) setVoiceDraft(false);
-            }}
+            onChange={(event) => setInput(event.currentTarget.value)}
             placeholder="Tanyakan konsep atau penggunaan aplikasi..."
             aria-label="Pertanyaan untuk AI Tutor"
             autosize
@@ -331,22 +362,22 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {
                 event.preventDefault();
-                askQuestion(input, voiceDraft);
+                askQuestion(input);
               }
             }}
             disabled={voice.state !== "idle"}
           />
-          <Tooltip label={voice.state === "recording" ? "Hentikan rekaman" : voice.state === "requesting" ? "Batalkan permintaan mikrofon" : "Rekam pertanyaan"}>
+          <Tooltip label="Mulai percakapan suara">
             <ActionIcon
               type="button"
               size="lg"
-              variant={voice.state === "recording" ? "filled" : "light"}
-              color={voice.state === "recording" ? "red" : "blue"}
-              onClick={voice.state === "recording" || voice.state === "requesting" ? voice.stopRecording : voice.startRecording}
-              disabled={loading || voice.state === "transcribing"}
-              aria-label={voice.state === "recording" ? "Hentikan rekaman pertanyaan" : voice.state === "requesting" ? "Batalkan permintaan mikrofon" : "Rekam pertanyaan dengan mikrofon"}
+              variant="light"
+              color="blue"
+              onClick={startVoice}
+              disabled={loading}
+              aria-label="Mulai percakapan suara dengan Riska"
             >
-              {voice.state === "recording" || voice.state === "requesting" ? <IconPlayerStop size={18} /> : <IconMicrophone size={18} />}
+              <IconMicrophone size={18} />
             </ActionIcon>
           </Tooltip>
           <ActionIcon
@@ -360,6 +391,7 @@ export function HelpChatWidget({ opened, onClose }: { opened: boolean; onClose: 
           </ActionIcon>
         </Group>
       </Box>
+      </>}
     </Paper>
   );
 }

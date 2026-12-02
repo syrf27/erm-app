@@ -15,7 +15,8 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
   const [state, setState] = useState<VoiceState>("idle");
   const [error, setError] = useState<string | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [hasIndonesianVoice, setHasIndonesianVoice] = useState(false);
+  const [hasSpeechSupport, setHasSpeechSupport] = useState(false);
+  const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -42,6 +43,7 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
     recorderRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
+    setMediaStream(null);
     setState("idle");
   }, []);
 
@@ -60,24 +62,11 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
     };
   }, [pathname, cancelRecording, stopSpeech]);
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const speech = window.speechSynthesis;
-    const update = () => setHasIndonesianVoice(speech.getVoices().some((voice) => /^id(?:-|$)/i.test(voice.lang)));
-    update();
-    speech.addEventListener("voiceschanged", update);
-    return () => speech.removeEventListener("voiceschanged", update);
-  }, []);
-
   const speak = useCallback((messageId: string, answer: string) => {
     if (!openedRef.current || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    setHasSpeechSupport(true);
     stopSpeech();
     const voice = window.speechSynthesis.getVoices().find((item) => /^id(?:-|$)/i.test(item.lang));
-    setHasIndonesianVoice(Boolean(voice));
-    if (!voice) {
-      setError("Suara bahasa Indonesia tidak tersedia di perangkat ini. Jawaban tetap dapat dibaca di chat.");
-      return;
-    }
     const chunks = splitTutorSpeech(answer);
     if (!chunks.length) return;
     const token = speechTokenRef.current;
@@ -85,7 +74,7 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
       if (speechTokenRef.current !== token || !openedRef.current) return;
       const utterance = new SpeechSynthesisUtterance(chunks[index]);
       utterance.lang = "id-ID";
-      utterance.voice = voice;
+      if (voice) utterance.voice = voice;
       utterance.rate = 1;
       utterance.onend = () => {
         if (speechTokenRef.current !== token) return;
@@ -128,6 +117,7 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
         return;
       }
       streamRef.current = stream;
+      setMediaStream(stream);
       const format = AUDIO_FORMATS.find(({ mime }) => MediaRecorder.isTypeSupported(mime));
       if (!format) throw new Error("Format rekaman browser tidak didukung. Ketik pertanyaan untuk melanjutkan.");
       const recorder = new MediaRecorder(stream, { mimeType: format.mime, audioBitsPerSecond: 64_000 });
@@ -143,6 +133,7 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
         timerRef.current = null;
         stream.getTracks().forEach((track) => track.stop());
         if (streamRef.current === stream) streamRef.current = null;
+        setMediaStream(null);
         if (recorderRef.current === recorder) recorderRef.current = null;
         if (captureTokenRef.current !== token || !openedRef.current) return;
         const audio = new File(chunks, `riska-question.${format.extension}`, { type: recorder.mimeType });
@@ -180,6 +171,7 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
       if (captureTokenRef.current !== token) return;
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
+      setMediaStream(null);
       setState("idle");
       setError(cause instanceof Error && cause.name === "NotAllowedError"
         ? "Izin mikrofon ditolak. Aktifkan izin browser atau ketik pertanyaan."
@@ -192,5 +184,5 @@ export function useTutorVoice(opened: boolean, pathname: string, onTranscript: (
     else if (state === "requesting") cancelRecording();
   }, [state, cancelRecording]);
 
-  return { state, error, speakingId, hasIndonesianVoice, startRecording, stopRecording, stopSpeech, speak };
+  return { state, error, speakingId, hasSpeechSupport, mediaStream, startRecording, stopRecording, cancelRecording, stopSpeech, speak };
 }
