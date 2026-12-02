@@ -413,14 +413,24 @@ export function CrudTable({ resource }: CrudTableProps) {
               {fields.map((f) => (
                 <Table.Th
                   key={f.key}
-                  title={f.label}
                   style={{
                     width: getColumnWidth(f),
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                   }}
                 >
-                  {f.label}
+                  <Tooltip label={f.label} withArrow openDelay={300}>
+                    <span
+                      style={{
+                        display: "block",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {f.label}
+                    </span>
+                  </Tooltip>
                 </Table.Th>
               ))}
               <Table.Th w={120}>Aksi</Table.Th>
@@ -499,46 +509,63 @@ export function CrudTable({ resource }: CrudTableProps) {
                     return (
                       <Table.Td key={f.key}>
                         {f.key === "warna" ? (
-                          <Group gap="xs" wrap="nowrap" title={text}>
+                          <Tooltip
+                            label={text}
+                            withArrow
+                            multiline
+                            maw={320}
+                            openDelay={300}
+                            disabled={!text}
+                          >
+                            <Group gap="xs" wrap="nowrap">
+                              <span
+                                style={{
+                                  display: "inline-block",
+                                  flexShrink: 0,
+                                  width: 14,
+                                  height: 14,
+                                  borderRadius: "50%",
+                                  backgroundColor:
+                                    item[f.key] === "Biru" || item[f.key] === "blue" ? "#228be6" :
+                                    item[f.key] === "Hijau" || item[f.key] === "green" ? "#40c057" :
+                                    item[f.key] === "Kuning" || item[f.key] === "yellow" ? "#fab005" :
+                                    item[f.key] === "Jingga" || item[f.key] === "orange" ? "#fd7e14" :
+                                    item[f.key] === "Merah" || item[f.key] === "red" ? "#fa5252" :
+                                    item[f.key] || "#ccc",
+                                  border: "1px solid rgba(0, 0, 0, 0.15)",
+                                }}
+                              />
+                              <span
+                                style={{
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {item[f.key]}
+                              </span>
+                            </Group>
+                          </Tooltip>
+                        ) : (
+                          <Tooltip
+                            label={text}
+                            withArrow
+                            multiline
+                            maw={320}
+                            openDelay={300}
+                            disabled={!text}
+                          >
                             <span
                               style={{
-                                display: "inline-block",
-                                flexShrink: 0,
-                                width: 14,
-                                height: 14,
-                                borderRadius: "50%",
-                                backgroundColor:
-                                  item[f.key] === "Biru" || item[f.key] === "blue" ? "#228be6" :
-                                  item[f.key] === "Hijau" || item[f.key] === "green" ? "#40c057" :
-                                  item[f.key] === "Kuning" || item[f.key] === "yellow" ? "#fab005" :
-                                  item[f.key] === "Jingga" || item[f.key] === "orange" ? "#fd7e14" :
-                                  item[f.key] === "Merah" || item[f.key] === "red" ? "#fa5252" :
-                                  item[f.key] || "#ccc",
-                                border: "1px solid rgba(0, 0, 0, 0.15)",
-                              }}
-                            />
-                            <span
-                              style={{
+                                display: "block",
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
                                 whiteSpace: "nowrap",
                               }}
                             >
-                              {item[f.key]}
+                              {text}
                             </span>
-                          </Group>
-                        ) : (
-                          <span
-                            title={text}
-                            style={{
-                              display: "block",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {text}
-                          </span>
+                          </Tooltip>
                         )}
                       </Table.Td>
                     );
