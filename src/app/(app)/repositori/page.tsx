@@ -26,6 +26,8 @@ import {
   Anchor,
   Progress,
   CloseButton,
+  Divider,
+  Box,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
@@ -443,38 +445,16 @@ export default function RepositoryPage() {
         })}
       </SimpleGrid>
 
-      {/* Search and filters, including AI-assisted document tools. */}
-      <Card withBorder padding="md" radius="md">
-        <Stack gap="sm">
-          <Group justify="space-between" align="flex-start" gap="sm" wrap="wrap">
-            <Group gap="xs" wrap="nowrap" align="flex-start">
-              <ThemeIcon color="blue" variant="light" size="md" radius="md">
-                <IconFileSearch size={18} />
-              </ThemeIcon>
-              <div>
-                <Group gap="xs" wrap="nowrap">
-                  <Text size="sm" fw={700}>
-                    Cari Dokumen
-                  </Text>
-                  {!isLoading && !isError && hasActiveFilter && (
-                    <Badge size="xs" variant="light" color={searchPending ? "gray" : "blue"}>
-                      {searchPending ? "Mencari..." : `${totalFiles} hasil`}
-                    </Badge>
-                  )}
-                </Group>
-                <Text size="xs" c="dimmed">
-                  Judul dokumen, risiko terkait, atau isi berkas
-                </Text>
-              </div>
-            </Group>
-            {hasActiveFilter && (
-              <Button variant="subtle" size="xs" leftSection={<IconRefresh size={14} />} onClick={resetFilters}>
-                Reset filter
-              </Button>
-            )}
-          </Group>
-
-          <Group align="flex-end" gap="md" wrap="wrap">
+      <div
+        className="repository-search-layout"
+        style={{
+          gridTemplateColumns: AI_FEATURES_ENABLED && isSearching && (files.length > 0 || searchPending) ? "minmax(0, 1fr) minmax(280px, 360px)" : "1fr",
+          gap: 16,
+          alignItems: "start",
+        }}
+      >
+        <Card withBorder padding="0" radius="md" style={{ overflow: "hidden", minWidth: 0 }}>
+          <Group p="md" gap="sm" align="flex-end" wrap="wrap">
             <TextInput
               label="Kata kunci"
               placeholder="Cari dokumen"
@@ -482,11 +462,9 @@ export default function RepositoryPage() {
               onChange={(e) => setSearch(e.currentTarget.value)}
               leftSection={<IconSearch size={16} />}
               rightSection={
-                search ? (
-                  <CloseButton aria-label="Hapus kata kunci" onClick={() => setSearch("")} />
-                ) : undefined
+                search ? <CloseButton aria-label="Hapus kata kunci" onClick={() => setSearch("")} /> : undefined
               }
-              style={{ flex: "1 1 320px" }}
+              style={{ flex: "1 1 260px" }}
             />
             <Select
               label="Tahun"
@@ -499,27 +477,39 @@ export default function RepositoryPage() {
               ]}
               style={{ flex: "0 0 150px" }}
             />
+            <Group gap="xs" align="center" wrap="nowrap" style={{ marginLeft: "auto" }}>
+              <ThemeIcon color="blue" variant="light" size="md" radius="md">
+                <IconFileSearch size={18} />
+              </ThemeIcon>
+              <div>
+                <Group gap="xs" wrap="nowrap">
+                  <Text size="sm" fw={700}>Cari Dokumen</Text>
+                  {!isLoading && !isError && hasActiveFilter && (
+                    <Badge size="xs" variant="light" color={searchPending ? "gray" : "blue"}>
+                      {searchPending ? "Mencari..." : `${totalFiles} hasil`}
+                    </Badge>
+                  )}
+                </Group>
+                <Text size="xs" c="dimmed">Judul, risiko, atau isi berkas</Text>
+              </div>
+              {hasActiveFilter && (
+                <Tooltip label="Reset pencarian dan kategori">
+                  <ActionIcon
+                    variant="subtle"
+                    color="gray"
+                    aria-label="Reset pencarian dan kategori"
+                    onClick={resetFilters}
+                  >
+                    <IconRefresh size={16} />
+                  </ActionIcon>
+                </Tooltip>
+              )}
+            </Group>
           </Group>
-        </Stack>
-      </Card>
 
-      <div
-        className="repository-search-layout"
-        style={{
-          gridTemplateColumns: AI_FEATURES_ENABLED && isSearching && (files.length > 0 || searchPending) ? "minmax(0, 1fr) minmax(280px, 360px)" : "1fr",
-          gap: 16,
-          alignItems: "start",
-        }}
-      >
-        {/* Documents Explorer Table */}
-        <Stack gap="sm">
-          <Card
-            className="repository-desktop-table"
-            withBorder
-            padding="0"
-            radius="md"
-            style={{ overflow: "hidden" }}
-          >
+          <Divider />
+
+          <div className="repository-desktop-table">
             {isLoading || searchPending ? (
               <Center h={200}>
                 <Loader />
@@ -769,9 +759,9 @@ export default function RepositoryPage() {
                 </Table>
               </ScrollArea>
             )}
-          </Card>
+          </div>
 
-          <Stack className="repository-mobile-list" gap="sm">
+          <Stack className="repository-mobile-list" gap="sm" p="sm">
             {isLoading || searchPending ? (
               <Card withBorder padding="md" radius="md">
                 <Center h={120}>
@@ -985,20 +975,22 @@ export default function RepositoryPage() {
           </Stack>
 
           {totalFiles > 0 && (
-            <Pagination
-              current={currentPage}
-              total={totalFiles}
-              pageSize={pageSize}
-              onChange={setCurrentPage}
-              onPageSizeChange={handlePageSizeChange}
-              showSizeChanger
-              showTotal
-              totalText={(total, range) =>
-                `Menampilkan ${range[0]}-${range[1]} dari ${total} dokumen`
-              }
-            />
+            <Box p="sm" style={{ borderTop: "1px solid var(--mantine-color-default-border)" }}>
+              <Pagination
+                current={currentPage}
+                total={totalFiles}
+                pageSize={pageSize}
+                onChange={setCurrentPage}
+                onPageSizeChange={handlePageSizeChange}
+                showSizeChanger
+                showTotal
+                totalText={(total, range) =>
+                  `Menampilkan ${range[0]}-${range[1]} dari ${total} dokumen`
+                }
+              />
+            </Box>
           )}
-        </Stack>
+        </Card>
 
         {AI_FEATURES_ENABLED && isSearching && (searchPending || selectedSearchFile) && (
           <Card
