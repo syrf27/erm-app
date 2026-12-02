@@ -454,30 +454,8 @@ export default function RepositoryPage() {
         }}
       >
         <Card withBorder padding="0" radius="md" style={{ overflow: "hidden", minWidth: 0 }}>
-          <Group p="md" gap="sm" align="flex-end" wrap="wrap">
-            <TextInput
-              label="Kata kunci"
-              placeholder="Cari dokumen"
-              value={search}
-              onChange={(e) => setSearch(e.currentTarget.value)}
-              leftSection={<IconSearch size={16} />}
-              rightSection={
-                search ? <CloseButton aria-label="Hapus kata kunci" onClick={() => setSearch("")} /> : undefined
-              }
-              style={{ flex: "1 1 260px" }}
-            />
-            <Select
-              label="Tahun"
-              value={selectedYear}
-              onChange={(val) => setSelectedYear(val || String(tahunDari))}
-              data={[
-                { value: "2024", label: "Tahun 2024" },
-                { value: "2025", label: "Tahun 2025" },
-                { value: "2026", label: "Tahun 2026" },
-              ]}
-              style={{ flex: "0 0 150px" }}
-            />
-            <Group gap="xs" align="center" wrap="nowrap" style={{ marginLeft: "auto" }}>
+          <Group p="md" gap="sm" align="flex-end" justify="space-between" wrap="wrap">
+            <Group gap="xs" align="center" wrap="nowrap">
               <ThemeIcon color="blue" variant="light" size="md" radius="md">
                 <IconFileSearch size={18} />
               </ThemeIcon>
@@ -492,6 +470,31 @@ export default function RepositoryPage() {
                 </Group>
                 <Text size="xs" c="dimmed">Judul, risiko, atau isi berkas</Text>
               </div>
+            </Group>
+
+            <Group gap="sm" align="flex-end" wrap="wrap">
+              <TextInput
+                label="Kata kunci"
+                placeholder="Cari dokumen"
+                value={search}
+                onChange={(e) => setSearch(e.currentTarget.value)}
+                leftSection={<IconSearch size={16} />}
+                rightSection={
+                  search ? <CloseButton aria-label="Hapus kata kunci" onClick={() => setSearch("")} /> : undefined
+                }
+                style={{ width: 300, maxWidth: "100%" }}
+              />
+              <Select
+                label="Tahun"
+                value={selectedYear}
+                onChange={(val) => setSelectedYear(val || String(tahunDari))}
+                data={[
+                  { value: "2024", label: "Tahun 2024" },
+                  { value: "2025", label: "Tahun 2025" },
+                  { value: "2026", label: "Tahun 2026" },
+                ]}
+                style={{ width: 140 }}
+              />
               {hasActiveFilter && (
                 <Tooltip label="Reset pencarian dan kategori">
                   <ActionIcon
