@@ -12,6 +12,8 @@ import { DomainError } from "@/lib/risk-register-service";
 import { isSafeAppUrl } from "@/lib/safe-url";
 import { submitPemantauanSchema } from "@/lib/validators";
 
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   try {
     const allowed =

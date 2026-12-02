@@ -1229,7 +1229,7 @@ export async function finalizeMonitoring({
       skippedEvaluasiUpdate,
       reconciliationDecision,
     };
-  });
+  }, { timeout: 30_000 });
 }
 
 export interface ApproveFollowUpParams {

@@ -34,6 +34,8 @@ import {
 import { DomainError } from "@/lib/risk-register-service";
 import { evidenceReviewBasis } from "@/lib/pemantauan-ai-review";
 
+export const maxDuration = 60;
+
 async function getActor() {
   const cookieStore = await cookies();
   const auth = cookieStore.get("auth");
@@ -77,6 +79,10 @@ function toErrorResponse(error: unknown) {
       { error: error.message, details: error.details },
       { status: error.status }
     );
+  }
+  if (error && typeof error === "object" && "code" in error && error.code === "P2028") {
+    console.warn("pemantauan transaction timed out:", error);
+    return NextResponse.json({ error: "Persetujuan belum selesai karena database membutuhkan waktu lebih lama. Muat ulang dan coba lagi." }, { status: 503 });
   }
   console.error("pemantauan detail error:", error);
   return NextResponse.json({ error: "Internal server error" }, { status: 500 });
