@@ -18,6 +18,9 @@ import { IconMicrophone, IconSend, IconVolume, IconVolumeOff, IconX } from "@tab
 import { useTutorVoice } from "@/components/use-tutor-voice";
 import { TutorVoiceStage } from "@/components/tutor-voice-stage";
 
+import { AiFormattedText } from "@/components/ai-formatted-text";
+import { normalizeTutorReply } from "@/lib/tutor-voice";
+
 type ChatRole = "assistant" | "user";
 
 interface ChatMessage {
@@ -46,27 +49,6 @@ const welcomeMessage: ChatMessage = {
   content:
     "Halo, saya Riska—teman belajar manajemen risikomu.",
 };
-
-function renderTutorText(content: string) {
-  return content.split("\n").map((line, index) => {
-    const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).filter(Boolean);
-    return (
-      <Text key={`${index}-${line}`} size="sm" component="div" mb={line ? 4 : 0}>
-        {parts.length === 0
-          ? "\u00a0"
-          : parts.map((part, partIndex) => {
-              if (part.startsWith("**") && part.endsWith("**")) {
-                return <strong key={partIndex}>{part.slice(2, -2)}</strong>;
-              }
-              if (part.startsWith("*") && part.endsWith("*")) {
-                return <em key={partIndex}>{part.slice(1, -1)}</em>;
-              }
-              return <span key={partIndex}>{part}</span>;
-            })}
-      </Text>
-    );
-  });
-}
 
 export function HelpChatWidget({ opened, onClose, surface = "dock" }: { opened: boolean; onClose?: () => void; surface?: "dock" | "page" }) {
   const pathname = usePathname();
@@ -274,7 +256,9 @@ export function HelpChatWidget({ opened, onClose, surface = "dock" }: { opened: 
                   lineHeight: 1.45,
                 }}
               >
-                {renderTutorText(message.content)}
+                {message.role === "assistant" ? (
+                  <AiFormattedText text={normalizeTutorReply(message.content)} />
+                ) : <Text size="sm">{message.content}</Text>}
                 {message.voiceReply && voice.hasSpeechSupport && (
                   <Tooltip label={voice.speakingId === message.id ? "Hentikan suara" : "Bacakan lagi"}>
                     <ActionIcon

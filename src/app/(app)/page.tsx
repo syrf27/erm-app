@@ -7,11 +7,12 @@ import {
 } from "@mantine/core";
 import {
   IconAlertTriangle, IconClipboardList, IconChartBar,
-  IconActivity, IconTargetArrow, IconListCheck, IconArrowDownRight,
-  IconArrowUpRight, IconRefresh, IconGauge,
+  IconTargetArrow, IconListCheck, IconGauge,
 } from "@tabler/icons-react";
 import { useYear } from "@/lib/year-context";
 import { RiskIntelligenceSummary } from "@/components/risk-intelligence-summary";
+
+import { DashboardRiskProfile } from "@/components/dashboard-risk-profile";
 
 type Stats = any;
 
@@ -122,10 +123,6 @@ export default function DashboardPage() {
   if (!stats) return null;
 
   const k = stats.kpi;
-  const riskReduction = stats.pairedScores.actualAvg && stats.pairedScores.residualAvg != null
-    ? Math.round((1 - stats.pairedScores.residualAvg / stats.pairedScores.actualAvg) * 100)
-    : null;
-
   return (
     <Stack gap="lg">
       {/* Header */}
@@ -139,9 +136,7 @@ export default function DashboardPage() {
             Periode risiko: {tahunDari === tahunSampai ? tahunDari : `${tahunDari}–${tahunSampai}`}
           </Text>
         </Box>
-        <Badge size="lg" variant="light" leftSection={<IconRefresh size={14} />}>
-          Diperbarui {new Date().toLocaleString("id-ID")}
-        </Badge>
+
       </Group>
 
       {/* KPI Row */}
@@ -154,62 +149,22 @@ export default function DashboardPage() {
         <KpiCard icon={<IconClipboardList size={26} />} color="grape"
           label="Hasil Penanganan" value={`${stats.treatmentOutcomes.assessed}/${stats.treatmentOutcomes.totalPlans}`}
           sub="RTP dengan hasil pemantauan final" />
-        {/* <KpiCard icon={<IconActivity size={26} />} color="teal"
-          label="Indikator Risiko (KRI)" value={k.kri} sub={stats.kriSummary.merah + " melewati ambang batas"} /> */}
+
       </SimpleGrid>
 
       <RiskIntelligenceSummary key={tahunDari} year={tahunDari} compact />
 
+      <DashboardRiskProfile
+        scores={stats.pairedScores}
+        levels={stats.byLevel.map((level: { nama: string; count: number; warna: string }) => ({
+          ...level, color: fmtColor(level.warna),
+        }))}
+        responses={stats.byResponse}
+      />
+
       <SimpleGrid cols={{ base: 1, xl: 2 }} spacing="lg" data-tour="tour-heatmap">
         <RiskMatrix title="Matriks Risiko Aktual" description="Sebelum pengendalian" cells={stats.heatmapAktual} stats={stats} />
         <RiskMatrix title="Matriks Risiko Residual Terkini" description="Setelah pengendalian; dasar kebutuhan rencana penanganan" cells={stats.heatmapResidual} stats={stats} />
-      </SimpleGrid>
-
-      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
-          <Paper withBorder radius="md" p="lg" shadow="xs">
-            <Text fw={700} mb="md">Distribusi Tingkat Risiko Aktual</Text>
-            <Stack gap="sm">
-              {stats.byLevel.map((l: any) => {
-                const total = stats.byLevel.reduce((s: number, x: any) => s + x.count, 0) || 1;
-                return (
-                  <Box key={l.nama}>
-                    <Group justify="space-between" mb={4}>
-                      <Text size="sm">{l.nama}</Text>
-                      <Text size="sm" fw={600}>{l.count} <Text span c="dimmed" size="xs">({Math.round((l.count / total) * 100)}%)</Text></Text>
-                    </Group>
-                    <Progress value={(l.count / total) * 100} color={fmtColor(l.warna)} size="lg" radius="sm" />
-                  </Box>
-                );
-              })}
-            </Stack>
-          </Paper>
-          <Paper withBorder radius="md" p="lg" shadow="xs">
-            <Group justify="space-between">
-              <Box>
-                <Text fw={700}>Aktual vs Residual Terkini</Text>
-                <Text size="xs" c="dimmed">Rata-rata pada {stats.pairedScores.count} risiko dengan kedua penilaian lengkap</Text>
-              </Box>
-              {riskReduction === null ? (
-                <Badge color="gray" variant="light">Belum dapat dihitung</Badge>
-              ) : (
-                <Badge color={riskReduction >= 0 ? "teal" : "red"} variant="light"
-                  leftSection={riskReduction >= 0 ? <IconArrowDownRight size={14} /> : <IconArrowUpRight size={14} />}>
-                  {Math.abs(riskReduction)}% {riskReduction >= 0 ? "penurunan" : "kenaikan"}
-                </Badge>
-              )}
-            </Group>
-            <Group mt="md" grow>
-              <Box>
-                <Text size="xs" c="dimmed">Aktual</Text>
-                <Text fw={800} fz={26} c="red">{stats.pairedScores.actualAvg ?? "–"}</Text>
-              </Box>
-              <Box>
-                <Text size="xs" c="dimmed">Residual Terkini</Text>
-                <Text fw={800} fz={26} c="teal">{stats.pairedScores.residualAvg ?? "–"}</Text>
-              </Box>
-            </Group>
-            {!stats.pairedScores.count && <Text size="xs" c="orange" mt="md">Belum ada risiko dengan penilaian aktual dan residual lengkap.</Text>}
-          </Paper>
       </SimpleGrid>
 
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">

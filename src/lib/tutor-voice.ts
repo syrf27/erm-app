@@ -23,11 +23,29 @@ export function normalizeTutorTranscript(value: unknown): string | null {
   return text.length > 0 && text.length <= MAX_TUTOR_QUESTION_LENGTH ? text : null;
 }
 
-export function tutorSpeechText(value: string): string {
+export function normalizeTutorReply(value: string): string {
   return value
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .replace(/[*_`#>|]/g, "")
+    .replace(/&amp;/gi, "&")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\\([*_`#.!|()[\]-])/g, "$1")
+    .replace(/^\s*```[^\n]*$/gm, "")
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi, "$1")
+    .replace(/__([^\n]+?)__/g, "**$1**")
+    .replace(/(^|\s)_([^_\n]+)_(?=\s|[.,!?]|$)/g, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1");
+}
+
+export function tutorSpeechText(value: string): string {
+  return normalizeTutorReply(value)
+    .replace(/^\s*\|?[ :|-]*---[ :|-]*\|?\s*$/gm, " ")
+    .replace(/^\s*(?:#{1,6}|>|[-*•])\s+/gm, "")
+    .replace(/\*\*([^*]+)\*\*|\*([^*]+)\*/g, (_, bold, italic) => bold ?? italic)
+    .replace(/^\s*\||\|\s*$/gm, "")
+    .replace(/\s*\|\s*/g, ", ")
     .replace(/\s+/g, " ")
     .trim();
 }

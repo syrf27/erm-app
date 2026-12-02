@@ -22,3 +22,8 @@ test("spoken reply omits formatting and raw links", () => {
   assert.ok(chunks.length > 1);
   assert.ok(chunks.every((chunk) => chunk.length <= 220));
 });
+
+test("spoken table skips Markdown separators and preserves score comparisons", () => {
+  const reply = "### Telaah\n| Sasaran | Skor |\n|:---|---:|\n| \\*\\*Mutu\\*\\* &amp; waktu | &gt; 11 |";
+  assert.equal(tutorSpeechText(reply), "Telaah Sasaran, Skor Mutu & waktu, > 11");
+});
