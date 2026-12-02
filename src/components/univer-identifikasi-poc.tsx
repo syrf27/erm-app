@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActionIcon, Alert, Badge, Box, Button, FileButton, Group, Grid, Loader, Menu, Modal, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput, Tooltip } from "@mantine/core";
+import { ActionIcon, Alert, Badge, Box, Button, FileButton, Group, Grid, Loader, Menu, Modal, SegmentedControl, Select, Stack, Switch, Table, Text, Textarea, TextInput, Tooltip, useComputedColorScheme } from "@mantine/core";
 import { useList } from "@refinedev/core";
 import { notifications } from "@mantine/notifications";
 import { useYear } from "@/lib/year-context";
@@ -11,7 +11,7 @@ import { hasClientPermission, isAdminIdentity } from "@/lib/client-permissions";
 import { RegisterModeSwitcher } from "@/components/register-mode-switcher";
 import { AiFormattedText } from "@/components/ai-formatted-text";
 import { assistSelectOptions, findAssistReference, normalizeRiskAssistDraft } from "@/lib/risk-assist-draft";
-import { createUniver, LocaleType } from "@univerjs/presets";
+import { createUniver, darkBlueTheme, defaultTheme, LocaleType } from "@univerjs/presets";
 import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
 import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
 import { UniverSheetsDataValidationPlugin } from "@univerjs/sheets-data-validation";
@@ -38,6 +38,20 @@ const RENCANA_END = 33;
 const dropdownColumns = [0, 1, 2, 3, 5, 6, 7, 8, 12, 13, 17, 18, 19, 23, 26, 29, 30, 31];
 const computedColumns = [14, 15, 20, 21, 22, 24, 32, 33];
 const columnWidths = [220, 300, 300, 320, 680, 170, 170, 220, 220, 380, 380, 100, 220, 200, 160, 180, 420, 190, 220, 200, 170, 180, 150, 190, 140, 460, 180, 320, 170, 260, 230, 210, 170, 180];
+
+function applyRegisterSheetColors(sheet: any, rowCount: number, lastColumn: string, dark: boolean) {
+  sheet.getRange(`A1:${lastColumn}${rowCount}`)
+    .setBackgroundColor(dark ? "#1b1c1f" : "#ffffff")
+    .setFontColor(dark ? "#f5f6f7" : "#1f2937");
+  const headerColors = dark
+    ? ["#263b52", "#214438", "#4a3925", "#3e3050", "#353047"]
+    : ["#e8f1fb", "#e8f5e9", "#fff3e0", "#f3e5f5", "#eee8f6"];
+  sheet.getRange(`A1:L1`).setBackgroundColor(headerColors[0]);
+  sheet.getRange(`M1:R1`).setBackgroundColor(headerColors[1]);
+  sheet.getRange(`S1:Y1`).setBackgroundColor(headerColors[2]);
+  sheet.getRange("Z1:AD1").setBackgroundColor(headerColors[3]);
+  sheet.getRange(`AE1:${lastColumn}1`).setBackgroundColor(headerColors[4]);
+}
 
 function wrappedLineCount(value: unknown, width: number) {
   const charactersPerLine = Math.max(8, Math.floor((width - 44) / 8));
@@ -129,10 +143,14 @@ export function UniverIdentifikasiPoc({ initialStage = "identifikasi" }: { initi
 }
 
 function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReload }: { initialStage: RiskRegisterStage; tahunDari: number; tahunSampai: number; onReload: () => void }) {
+  const colorScheme = useComputedColorScheme("light");
+  const colorSchemeRef = useRef(colorScheme);
+  useEffect(() => { colorSchemeRef.current = colorScheme; }, [colorScheme]);
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<any>(null);
   const univerRef = useRef<{ dispose: () => void } | null>(null);
+  const univerAPIRef = useRef<ReturnType<typeof createUniver>["univerAPI"] | null>(null);
   const savedRowsRef = useRef<string[][]>([]);
   const rowIdsRef = useRef<(number | undefined)[]>([]);
   const analysisIdsRef = useRef<(number | undefined)[]>([]);
@@ -378,7 +396,10 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     treatmentIdsRef.current.splice(0, 0, undefined);
     savedRowsRef.current.splice(0, 0, []);
     sheet.getRange("L2").setValue(String(tahunDari));
-    sheet.getRange(`A2:${lastColumn}2`).setWrap(true);
+    sheet.getRange(`A2:${lastColumn}2`)
+      .setWrap(true)
+      .setBackgroundColor(colorSchemeRef.current === "dark" ? "#1b1c1f" : "#ffffff")
+      .setFontColor(colorSchemeRef.current === "dark" ? "#f5f6f7" : "#1f2937");
     dropdownColumns.forEach((column) => { const rule = validationRulesRef.current[column]; if (rule) sheet.getRange(`${columnLetter(column)}2`).setDataValidation(rule); });
     sheet.setRowHeight(1, registerRowHeight(sheet.getRange(`A2:${lastColumn}2`).getValues()[0]));
     sheet.setActiveRange(sheet.getRange("A2"));
@@ -837,6 +858,8 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     if (!containerRef.current || loading || univerRef.current || [sasaran, kegiatan, prosesBisnis, jenisRisiko, sumberRisiko, kategoriRisiko, areaDampak].some((query) => query.query?.isPending)) return;
     const { univer, univerAPI } = createUniver({ locale: LocaleType.EN_US, locales: { [LocaleType.EN_US]: UniverPresetSheetsCoreEnUS }, presets: [UniverSheetsCorePreset({ container: containerRef.current, header: true, toolbar: true, formulaBar: true, footer: { sheetBar: true, menus: false, zoomSlider: true } })], plugins: [UniverSheetsDataValidationPlugin, UniverSheetsDataValidationUIPlugin] });
     univerRef.current = univer;
+    univerAPIRef.current = univerAPI;
+    univerAPI.setTheme(colorSchemeRef.current === "dark" ? darkBlueTheme : defaultTheme);
     const workbook = univerAPI.createWorkbook({ id: "risk-register", name: "Risk Register" });
     const sheet = workbook.getActiveSheet();
     sheetRef.current = sheet;
@@ -850,11 +873,8 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     sheet.setRowCount(values.length);
     sheet.setColumnCount(headers.length);
     sheet.getRange(`A1:${lastColumn}${values.length}`).setValues(values);
-    sheet.getRange(`A1:${lastColumn}1`).setFontWeight("bold").setBackgroundColor("#e8f1fb");
-    sheet.getRange(`M1:R1`).setBackgroundColor("#e8f5e9");
-    sheet.getRange(`S1:Y1`).setBackgroundColor("#fff3e0");
-    sheet.getRange("Z1:AD1").setBackgroundColor("#f3e5f5");
-    sheet.getRange(`AE1:${lastColumn}1`).setBackgroundColor("#eee8f6");
+    sheet.getRange(`A1:${lastColumn}1`).setFontWeight("bold");
+    applyRegisterSheetColors(sheet, values.length, lastColumn, colorSchemeRef.current === "dark");
     sheet.getRange(`A1:${lastColumn}${values.length}`).setWrap(true);
     if (values.length > 1) sheet.getRange(`A2:${lastColumn}${values.length}`).setVerticalAlignment("top");
     columnWidths.forEach((width, index) => sheet.setColumnWidth(index, width));
@@ -932,10 +952,17 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     setSheetReady(true);
   }, [loading, rows, data, tahunDari, referenceLists, analisisByRisk, evaluasiByRisk, rencanaByRisk, lastColumn, sasaran.query?.isPending, kegiatan.query?.isPending, prosesBisnis.query?.isPending, jenisRisiko.query?.isPending, sumberRisiko.query?.isPending, kategoriRisiko.query?.isPending, areaDampak.query?.isPending]);
 
+  useEffect(() => {
+    if (!sheetReady || !sheetRef.current || !univerAPIRef.current) return;
+    univerAPIRef.current.setTheme(colorScheme === "dark" ? darkBlueTheme : defaultTheme);
+    applyRegisterSheetColors(sheetRef.current, sheetRef.current.getMaxRows(), lastColumn, colorScheme === "dark");
+  }, [colorScheme, sheetReady, lastColumn]);
+
   useEffect(() => () => {
     sheetEventsRef.current.forEach((event) => event.dispose());
     sheetEventsRef.current = [];
     sheetRef.current = null;
+    univerAPIRef.current = null;
     univerRef.current?.dispose();
     univerRef.current = null;
   }, []);
