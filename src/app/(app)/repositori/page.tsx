@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import { useCustom, useCreate, useDelete, useUpdate, useGetIdentity } from "@refinedev/core";
+import { useDebouncedValue } from "@mantine/hooks";
 import {
   Title,
   Button,
@@ -18,13 +19,17 @@ import {
   Badge,
   ActionIcon,
   SegmentedControl,
-  UnstyledButton,
   ScrollArea,
+  SimpleGrid,
+  ThemeIcon,
+  Tooltip,
+  Anchor,
+  Progress,
+  CloseButton,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import {
   IconSearch,
-  IconFolder,
   IconFileText,
   IconPlus,
   IconLink,
@@ -34,6 +39,13 @@ import {
   IconPencil,
   IconSparkles,
   IconBulb,
+  IconFolders,
+  IconBook,
+  IconFileCheck,
+  IconReport,
+  IconFileSearch,
+  IconAlertCircle,
+  IconRefresh,
 } from "@tabler/icons-react";
 import { useYear } from "@/lib/year-context";
 import { FileDropUpload } from "@/components/file-drop-upload";
@@ -65,9 +77,23 @@ interface RepositoryResponse {
 
 const AI_FEATURES_ENABLED = true;
 
+const categoryMeta: Record<RepositoryFile["category"], { label: string; color: string }> = {
+  pedoman: { label: "Pedoman", color: "grape" },
+  bukti_dukung: { label: "Mitigasi", color: "teal" },
+  laporan: { label: "Laporan", color: "orange" },
+};
+
+const folders = [
+  { key: "all", label: "Semua Berkas", description: "Seluruh dokumen repositori", color: "blue", icon: IconFolders },
+  { key: "pedoman", label: "Pedoman & Kebijakan", description: "SOP, kebijakan, dan panduan", color: "grape", icon: IconBook },
+  { key: "bukti_dukung", label: "Bukti Dukung Mitigasi", description: "Bukti pelaksanaan mitigasi", color: "teal", icon: IconFileCheck },
+  { key: "laporan", label: "Laporan & Risalah", description: "Laporan dan risalah rapat", color: "orange", icon: IconReport },
+] as const;
+
 export default function RepositoryPage() {
   const { tahunDari } = useYear();
   const [search, setSearch] = useState("");
+  const [debouncedSearch] = useDebouncedValue(search, 300);
   const [selectedYear, setSelectedYear] = useState<string>(String(tahunDari || new Date().getFullYear()));
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [currentPage, setCurrentPage] = useState(1);
@@ -92,7 +118,7 @@ export default function RepositoryPage() {
 
   // Custom Delete Modal State
   const [deleteConfirmOpened, setDeleteConfirmOpened] = useState(false);
-  const [fileToDelete, setFileToDelete] = useState<number | null>(null);
+  const [fileToDelete, setFileToDelete] = useState<{ id: number; title: string } | null>(null);
 
   const handleViewSummary = async (file: RepositoryFile) => {
     setSummaryDocTitle(file.title);
@@ -140,7 +166,7 @@ export default function RepositoryPage() {
     method: "get",
     config: {
       query: {
-        search,
+        search: debouncedSearch,
         tahun: selectedYear,
         category: selectedCategory === "all" ? "" : selectedCategory,
         page: currentPage,
@@ -157,10 +183,11 @@ export default function RepositoryPage() {
   const files = Array.isArray(repositoryResult) ? repositoryResult : repositoryResult?.data ?? [];
   const totalFiles = Array.isArray(repositoryResult) ? repositoryResult.length : repositoryResult?.total ?? 0;
   const isLoading = result.query.isLoading;
-  const searchPending = search.trim().length > 0 && (isLoading || result.query.isFetching);
+  const isError = result.query.isError;
+  const searchPending = debouncedSearch.trim().length > 0 && (isLoading || result.query.isFetching);
   const refetch = result.query.refetch;
-  const isSearching = search.trim().length > 0;
-  const activeSearchMethod = files.find((file) => file.searchMethod)?.searchMethod;
+  const isSearching = debouncedSearch.trim().length > 0;
+  const hasActiveFilter = isSearching || selectedCategory !== "all";
   const [selectedSearchFileId, setSelectedSearchFileId] = useState<string | null>(null);
   const selectedSearchFile = useMemo(() => {
     if (!isSearching || files.length === 0) return null;
@@ -175,7 +202,7 @@ export default function RepositoryPage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, selectedYear, selectedCategory]);
+  }, [debouncedSearch, selectedYear, selectedCategory]);
 
   const handlePageSizeChange = (newSize: number) => {
     setPageSize(newSize);
@@ -325,10 +352,10 @@ export default function RepositoryPage() {
   };
 
   // Delete manual document
-  const handleDeleteFile = (idStr: string) => {
-    if (!idStr.startsWith("manual-")) return;
-    const realId = parseInt(idStr.replace("manual-", ""), 10);
-    setFileToDelete(realId);
+  const handleDeleteFile = (file: RepositoryFile) => {
+    if (!file.id.startsWith("manual-")) return;
+    const realId = parseInt(file.id.replace("manual-", ""), 10);
+    setFileToDelete({ id: realId, title: file.title });
     setDeleteConfirmOpened(true);
   };
 
@@ -337,7 +364,7 @@ export default function RepositoryPage() {
     deleteMutate(
       {
         resource: "repositori",
-        id: fileToDelete,
+        id: fileToDelete.id,
         successNotification: {
           message: "Dokumen berhasil dihapus",
           type: "success" as const,
@@ -357,13 +384,21 @@ export default function RepositoryPage() {
     );
   };
 
-  // Folders layout components
-  const folders = [
-    { key: "all", label: "Semua Berkas", color: "blue" },
-    { key: "pedoman", label: "Pedoman & Kebijakan", color: "grape" },
-    { key: "bukti_dukung", label: "Bukti Dukung Mitigasi", color: "teal" },
-    { key: "laporan", label: "Laporan & Risalah", color: "orange" },
-  ];
+  const openUploadModal = () => {
+    setEditingId(null);
+    setUploadTitle("");
+    setUploadCat("pedoman");
+    setUploadDocType("link");
+    setUploadDocLink("");
+    setUploadedFile(null);
+    setUploadYear(selectedYear);
+    setUploadOpened(true);
+  };
+
+  const resetFilters = () => {
+    setSearch("");
+    setSelectedCategory("all");
+  };
 
   return (
     <Stack gap="md">
@@ -374,101 +409,98 @@ export default function RepositoryPage() {
             Pusat penyimpanan, pengarsipan, dan pencarian berkas kebijakan serta bukti dukung mitigasi risiko.
           </Text>
         </div>
-        <Button
-          leftSection={<IconPlus size={16} />}
-          onClick={() => {
-            setEditingId(null);
-            setUploadTitle("");
-            setUploadDocLink("");
-            setUploadedFile(null);
-            setUploadYear(selectedYear);
-            setUploadOpened(true);
-          }}
-        >
+        <Button leftSection={<IconPlus size={16} />} onClick={openUploadModal}>
           Upload Dokumen
         </Button>
       </Group>
 
       {/* Folders Navigation Bar */}
-      <Group gap="md">
-        {folders.map((f) => (
-          <UnstyledButton
-            key={f.key}
-            onClick={() => setSelectedCategory(f.key)}
-            style={{
-              flex: "1 1 200px",
-              padding: "16px",
-              borderRadius: "8px",
-              border: `1px solid ${selectedCategory === f.key ? `var(--mantine-color-${f.color}-filled)` : "var(--mantine-color-default-border)"}`,
-              backgroundColor: selectedCategory === f.key ? `var(--mantine-color-${f.color}-light)` : "transparent",
-              transition: "all 0.2s ease",
-            }}
-          >
-            <Group gap="md" wrap="nowrap">
-              <ThemeIcon color={f.color} size="lg" radius="md">
-                <IconFolder size={20} />
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="sm">
+        {folders.map((f) => {
+          const active = selectedCategory === f.key;
+          const FolderIcon = f.icon;
+          return (
+            <Button
+              key={f.key}
+              variant={active ? "light" : "default"}
+              color={f.color}
+              onClick={() => setSelectedCategory(f.key)}
+              aria-pressed={active}
+              h="auto"
+              py="sm"
+              px="md"
+              radius="md"
+              justify="flex-start"
+              leftSection={<FolderIcon size={20} />}
+              styles={{ inner: { justifyContent: "flex-start" }, label: { width: "100%", textAlign: "left" } }}
+            >
+              <Stack gap={0} align="flex-start">
+                <Text size="sm" fw={active ? 700 : 600}>{f.label}</Text>
+                <Text size="xs" c="dimmed">{f.description}</Text>
+              </Stack>
+            </Button>
+          );
+        })}
+      </SimpleGrid>
+
+      {/* Search and filters, including AI-assisted document tools. */}
+      <Card withBorder padding="md" radius="md">
+        <Stack gap="sm">
+          <Group justify="space-between" align="flex-start" gap="sm" wrap="wrap">
+            <Group gap="xs" wrap="nowrap" align="flex-start">
+              <ThemeIcon color="blue" variant="light" size="md" radius="md">
+                <IconFileSearch size={18} />
               </ThemeIcon>
               <div>
-                <Text size="sm" fw={600} c={selectedCategory === f.key ? undefined : "dimmed"}>
-                  {f.label}
+                <Group gap="xs" wrap="nowrap">
+                  <Text size="sm" fw={700}>
+                    Cari Dokumen
+                  </Text>
+                  {!isLoading && !isError && hasActiveFilter && (
+                    <Badge size="xs" variant="light" color={searchPending ? "gray" : "blue"}>
+                      {searchPending ? "Mencari..." : `${totalFiles} hasil`}
+                    </Badge>
+                  )}
+                </Group>
+                <Text size="xs" c="dimmed">
+                  Judul dokumen, risiko terkait, atau isi berkas
                 </Text>
               </div>
             </Group>
-          </UnstyledButton>
-        ))}
-      </Group>
-
-      {/* Search and filters, including AI-assisted document tools. */}
-      <Card
-        withBorder
-        padding="md"
-        radius="md"
-      >
-        <Group align="flex-end" gap="md">
-          <Group gap="sm" wrap="nowrap" style={{ flex: "0 1 280px", alignSelf: "center" }}>
-            {AI_FEATURES_ENABLED && (
-              <ThemeIcon color="blue" size="md" radius="md">
-                <IconSparkles size={18} />
-              </ThemeIcon>
+            {hasActiveFilter && (
+              <Button variant="subtle" size="xs" leftSection={<IconRefresh size={14} />} onClick={resetFilters}>
+                Reset filter
+              </Button>
             )}
-            <div>
-              <Group gap="xs" wrap="nowrap">
-                <Text size="sm" fw={700}>
-                  Cari Dokumen
-                </Text>
-                {AI_FEATURES_ENABLED && isSearching && !searchPending && (
-                  <Badge size="xs" variant="light" color="blue">
-                    {totalFiles} hasil
-                  </Badge>
-                )}
-              </Group>
-              <Text size="xs" c="dimmed">
-                Judul dokumen atau risiko terkait
-              </Text>
-            </div>
           </Group>
 
-          <TextInput
-            label="Kata kunci"
-            placeholder="Cari dokumen"
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            leftSection={<IconSearch size={16} />}
-            style={{ flex: "1 1 360px" }}
-          />
-
-          <Select
-            label="Tahun"
-            value={selectedYear}
-            onChange={(val) => setSelectedYear(val || String(tahunDari))}
-            data={[
-              { value: "2024", label: "Tahun 2024" },
-              { value: "2025", label: "Tahun 2025" },
-              { value: "2026", label: "Tahun 2026" },
-            ]}
-            style={{ flex: "0 0 140px" }}
-          />
-        </Group>
+          <Group align="flex-end" gap="md" wrap="wrap">
+            <TextInput
+              label="Kata kunci"
+              placeholder="Cari dokumen"
+              value={search}
+              onChange={(e) => setSearch(e.currentTarget.value)}
+              leftSection={<IconSearch size={16} />}
+              rightSection={
+                search ? (
+                  <CloseButton aria-label="Hapus kata kunci" onClick={() => setSearch("")} />
+                ) : undefined
+              }
+              style={{ flex: "1 1 320px" }}
+            />
+            <Select
+              label="Tahun"
+              value={selectedYear}
+              onChange={(val) => setSelectedYear(val || String(tahunDari))}
+              data={[
+                { value: "2024", label: "Tahun 2024" },
+                { value: "2025", label: "Tahun 2025" },
+                { value: "2026", label: "Tahun 2026" },
+              ]}
+              style={{ flex: "0 0 150px" }}
+            />
+          </Group>
+        </Stack>
       </Card>
 
       <div
@@ -492,13 +524,55 @@ export default function RepositoryPage() {
               <Center h={200}>
                 <Loader />
               </Center>
-            ) : files.length === 0 ? (
-              <Center h={200}>
-                <Stack gap="xs" align="center">
-                  <IconFileText size={40} color="var(--mantine-color-gray-4)" />
-                  <Text size="sm" c="dimmed">
-                    Tidak ada berkas ditemukan di repositori untuk tahun/kategori ini.
+            ) : isError ? (
+              <Center h={220}>
+                <Stack gap="xs" align="center" style={{ maxWidth: 380 }}>
+                  <IconAlertCircle size={36} color="var(--mantine-color-red-6)" />
+                  <Text fw={600}>Gagal memuat dokumen</Text>
+                  <Text size="sm" c="dimmed" ta="center">
+                    Terjadi kesalahan saat mengambil data repositori. Periksa koneksi lalu coba lagi.
                   </Text>
+                  <Button
+                    size="xs"
+                    variant="light"
+                    leftSection={<IconRefresh size={14} />}
+                    onClick={() => refetch()}
+                  >
+                    Coba lagi
+                  </Button>
+                </Stack>
+              </Center>
+            ) : files.length === 0 ? (
+              <Center h={220}>
+                <Stack gap="xs" align="center" style={{ maxWidth: 400 }}>
+                  <IconFileText size={40} color="var(--mantine-color-gray-4)" />
+                  <Text fw={600}>
+                    {hasActiveFilter ? "Tidak ada dokumen yang cocok" : "Repositori masih kosong"}
+                  </Text>
+                  <Text size="sm" c="dimmed" ta="center">
+                    {hasActiveFilter
+                      ? "Coba kata kunci lain, ganti kategori, atau reset filter."
+                      : "Unggah dokumen pertama untuk mulai membangun repositori."}
+                  </Text>
+                  {hasActiveFilter ? (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      leftSection={<IconRefresh size={14} />}
+                      onClick={resetFilters}
+                    >
+                      Reset filter
+                    </Button>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      leftSection={<IconPlus size={14} />}
+                      onClick={openUploadModal}
+                    >
+                      Upload Dokumen
+                    </Button>
+                  )}
                 </Stack>
               </Center>
             ) : (
@@ -507,10 +581,9 @@ export default function RepositoryPage() {
                   striped
                   highlightOnHover
                   withTableBorder
-                  withColumnBorders
-                  verticalSpacing="xs"
+                  verticalSpacing="sm"
                   horizontalSpacing="sm"
-                  miw={920}
+                  miw={980}
                   style={{ fontSize: 13 }}
                 >
                   <Table.Thead>
@@ -521,143 +594,177 @@ export default function RepositoryPage() {
                       <Table.Th>Risiko Terkait</Table.Th>
                       <Table.Th style={{ width: 140 }}>Tanggal Upload</Table.Th>
                       <Table.Th style={{ width: 130 }}>Uploader</Table.Th>
-                      <Table.Th style={{ width: 90, textAlign: "center" }}>Aksi</Table.Th>
+                      <Table.Th style={{ width: 160, textAlign: "center" }}>Aksi</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
-                    {files.map((file: RepositoryFile, idx: number) => (
-                      <Table.Tr
-                        key={file.id}
-                        onClick={() => {
-                          if (AI_FEATURES_ENABLED && isSearching) setSelectedSearchFileId(file.id);
-                        }}
-                        style={{
-                          cursor: AI_FEATURES_ENABLED && isSearching ? "pointer" : undefined,
-                          outline:
-                            AI_FEATURES_ENABLED && isSearching && selectedSearchFile?.id === file.id
-                              ? "2px solid color-mix(in srgb, var(--mantine-color-blue-filled), transparent 35%)"
-                              : undefined,
-                          outlineOffset: -2,
-                        }}
-                      >
-                        <Table.Td align="center">{(currentPage - 1) * pageSize + idx + 1}</Table.Td>
-                        <Table.Td>
-                          <Group gap="xs" wrap="nowrap">
-                            <IconFileText size={18} color="var(--mantine-color-blue-5)" style={{ flexShrink: 0 }} />
-                            <div>
-                              <Text size="sm" fw={600}>
-                                {file.title}
-                              </Text>
-                              {AI_FEATURES_ENABLED && isSearching && (
-                                <Text size="xs" c="dimmed" mt={4}>
-                                  Klik baris untuk melihat alasan rekomendasi
+                    {files.map((file: RepositoryFile, idx: number) => {
+                      const documentUrl = getSafeDocumentHref(file.url);
+                      const meta = categoryMeta[file.category];
+                      const isCreator =
+                        file.id.startsWith("manual-") &&
+                        (file.uploader === identity?.name ||
+                          file.uploader === identity?.email ||
+                          identity?.role?.name?.toLowerCase() === "admin" ||
+                          identity?.roleName?.toLowerCase() === "admin");
+
+                      return (
+                        <Table.Tr
+                          key={file.id}
+                          onClick={() => {
+                            if (AI_FEATURES_ENABLED && isSearching) setSelectedSearchFileId(file.id);
+                          }}
+                          style={{
+                            cursor: AI_FEATURES_ENABLED && isSearching ? "pointer" : undefined,
+                            outline:
+                              AI_FEATURES_ENABLED && isSearching && selectedSearchFile?.id === file.id
+                                ? "2px solid color-mix(in srgb, var(--mantine-color-blue-filled), transparent 35%)"
+                                : undefined,
+                            outlineOffset: -2,
+                          }}
+                        >
+                          <Table.Td align="center">{(currentPage - 1) * pageSize + idx + 1}</Table.Td>
+                          <Table.Td>
+                            <Group gap="xs" wrap="nowrap" align="flex-start">
+                              <IconFileText
+                                size={18}
+                                color="var(--mantine-color-blue-5)"
+                                style={{ flexShrink: 0, marginTop: 2 }}
+                              />
+                              {documentUrl ? (
+                                <Anchor
+                                  href={documentUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  underline="hover"
+                                  size="sm"
+                                  fw={600}
+                                  onClick={(event) => event.stopPropagation()}
+                                  style={{ overflowWrap: "anywhere" }}
+                                >
+                                  {file.title}
+                                </Anchor>
+                              ) : (
+                                <Text size="sm" fw={600} style={{ overflowWrap: "anywhere" }}>
+                                  {file.title}
                                 </Text>
                               )}
-                            </div>
-                          </Group>
-                        </Table.Td>
-                        <Table.Td>
-                          <Badge
-                            size="sm"
-                            color={
-                              file.category === "pedoman"
-                                ? "grape"
-                                : file.category === "bukti_dukung"
-                                ? "teal"
-                                : "orange"
-                            }
-                            variant="light"
-                          >
-                            {file.category === "pedoman"
-                              ? "Pedoman"
-                              : file.category === "bukti_dukung"
-                              ? "Mitigasi"
-                              : "Laporan"}
-                          </Badge>
-                        </Table.Td>
-                        <Table.Td>
-                          {file.relatedRisk ? (
-                            <Text size="xs" c="dimmed">
-                              {file.relatedRisk}
+                            </Group>
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge size="sm" color={meta.color} variant="light">
+                              {meta.label}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            {file.relatedRisk ? (
+                              <Text size="xs" c="dimmed">
+                                {file.relatedRisk}
+                              </Text>
+                            ) : (
+                              <Text size="xs" c="dimmed" fs="italic">
+                                Dokumen umum, tidak terkait risiko spesifik
+                              </Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Group gap="xs" wrap="nowrap">
+                              <IconCalendar size={14} color="var(--mantine-color-dimmed)" />
+                              <Text size="xs">
+                                {new Date(file.createdAt).toLocaleDateString("id-ID", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                              </Text>
+                            </Group>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="xs" fw={500}>
+                              {file.uploader}
                             </Text>
-                          ) : (
-                            <Text size="xs" c="dimmed" fs="italic">
-                              Dokumen umum, tidak terkait risiko spesifik
-                            </Text>
-                          )}
-                        </Table.Td>
-                        <Table.Td>
-                          <Group gap="xs" wrap="nowrap">
-                            <IconCalendar size={14} color="var(--mantine-color-dimmed)" />
-                            <Text size="xs">
-                              {new Date(file.createdAt).toLocaleDateString("id-ID", {
-                                day: "2-digit",
-                                month: "short",
-                                year: "numeric",
-                              })}
-                            </Text>
-                          </Group>
-                        </Table.Td>
-                        <Table.Td>
-                          <Text size="xs" fw={500}>
-                            {file.uploader}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>
-                          <Group gap="xs" justify="center" wrap="nowrap">
-                            <ActionIcon
-                              component="a"
-                              href={getSafeDocumentHref(file.url) ?? undefined}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              color="blue"
-                              variant="subtle"
-                              title="Buka Dokumen"
-                            >
-                              <IconExternalLink size={16} />
-                            </ActionIcon>
-                            {AI_FEATURES_ENABLED && <ActionIcon
-                              color="grape"
-                              variant="subtle"
-                              onClick={() => handleViewSummary(file)}
-                              title="Lihat Ringkasan AI"
-                            >
-                              <IconSparkles size={16} />
-                            </ActionIcon>}
-                            {(() => {
-                              const isCreator = file.id.startsWith("manual-") && (
-                                file.uploader === identity?.name ||
-                                file.uploader === identity?.email ||
-                                identity?.role?.name?.toLowerCase() === "admin" ||
-                                identity?.roleName?.toLowerCase() === "admin"
-                              );
-                              if (!isCreator) return null;
-
-                              return (
+                          </Table.Td>
+                          <Table.Td>
+                            <Group gap={2} justify="center" wrap="nowrap">
+                              <Tooltip label="Buka dokumen">
+                                <ActionIcon
+                                  component="a"
+                                  href={documentUrl ?? undefined}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  color="blue"
+                                  variant="subtle"
+                                  aria-label="Buka dokumen"
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  <IconExternalLink size={16} />
+                                </ActionIcon>
+                              </Tooltip>
+                              {AI_FEATURES_ENABLED && isSearching && (
+                                <Tooltip label="Alasan rekomendasi">
+                                  <ActionIcon
+                                    color="blue"
+                                    variant="subtle"
+                                    aria-label="Lihat alasan rekomendasi"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setSelectedSearchFileId(file.id);
+                                    }}
+                                  >
+                                    <IconBulb size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                              )}
+                              {AI_FEATURES_ENABLED && (
+                                <Tooltip label="Ringkasan AI">
+                                  <ActionIcon
+                                    color="grape"
+                                    variant="subtle"
+                                    aria-label="Lihat ringkasan AI"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      handleViewSummary(file);
+                                    }}
+                                  >
+                                    <IconSparkles size={16} />
+                                  </ActionIcon>
+                                </Tooltip>
+                              )}
+                              {isCreator && (
                                 <>
-                                  <ActionIcon
-                                    color="yellow"
-                                    variant="subtle"
-                                    onClick={() => handleEditFile(file)}
-                                    title="Edit Dokumen"
-                                  >
-                                    <IconPencil size={16} />
-                                  </ActionIcon>
-                                  <ActionIcon
-                                    color="red"
-                                    variant="subtle"
-                                    onClick={() => handleDeleteFile(file.id)}
-                                    title="Hapus Dokumen"
-                                  >
-                                    <IconTrash size={16} />
-                                  </ActionIcon>
+                                  <Tooltip label="Edit dokumen">
+                                    <ActionIcon
+                                      color="yellow"
+                                      variant="subtle"
+                                      aria-label="Edit dokumen"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        handleEditFile(file);
+                                      }}
+                                    >
+                                      <IconPencil size={16} />
+                                    </ActionIcon>
+                                  </Tooltip>
+                                  <Tooltip label="Hapus dokumen">
+                                    <ActionIcon
+                                      color="red"
+                                      variant="subtle"
+                                      aria-label="Hapus dokumen"
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        handleDeleteFile(file);
+                                      }}
+                                    >
+                                      <IconTrash size={16} />
+                                    </ActionIcon>
+                                  </Tooltip>
                                 </>
-                              );
-                            })()}
-                          </Group>
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
+                              )}
+                            </Group>
+                          </Table.Td>
+                        </Table.Tr>
+                      );
+                    })}
                   </Table.Tbody>
                 </Table>
               </ScrollArea>
@@ -671,36 +778,67 @@ export default function RepositoryPage() {
                   <Loader />
                 </Center>
               </Card>
+            ) : isError ? (
+              <Card withBorder padding="md" radius="md">
+                <Stack gap="xs" align="center">
+                  <IconAlertCircle size={34} color="var(--mantine-color-red-6)" />
+                  <Text size="sm" fw={600} ta="center">Gagal memuat dokumen</Text>
+                  <Text size="xs" c="dimmed" ta="center">
+                    Terjadi kesalahan saat mengambil data repositori.
+                  </Text>
+                  <Button
+                    size="xs"
+                    variant="light"
+                    leftSection={<IconRefresh size={14} />}
+                    onClick={() => refetch()}
+                  >
+                    Coba lagi
+                  </Button>
+                </Stack>
+              </Card>
             ) : files.length === 0 ? (
               <Card withBorder padding="md" radius="md">
                 <Stack gap="xs" align="center">
                   <IconFileText size={34} color="var(--mantine-color-gray-4)" />
-                  <Text size="sm" c="dimmed" ta="center">
-                    Tidak ada berkas ditemukan di repositori untuk tahun/kategori ini.
+                  <Text size="sm" fw={600} ta="center">
+                    {hasActiveFilter ? "Tidak ada dokumen yang cocok" : "Repositori masih kosong"}
                   </Text>
+                  <Text size="sm" c="dimmed" ta="center">
+                    {hasActiveFilter
+                      ? "Coba kata kunci lain atau reset filter."
+                      : "Unggah dokumen pertama untuk mulai membangun repositori."}
+                  </Text>
+                  {hasActiveFilter ? (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      leftSection={<IconRefresh size={14} />}
+                      onClick={resetFilters}
+                    >
+                      Reset filter
+                    </Button>
+                  ) : (
+                    <Button
+                      size="xs"
+                      variant="light"
+                      leftSection={<IconPlus size={14} />}
+                      onClick={openUploadModal}
+                    >
+                      Upload Dokumen
+                    </Button>
+                  )}
                 </Stack>
               </Card>
             ) : (
               files.map((file: RepositoryFile, idx: number) => {
-                const categoryColor =
-                  file.category === "pedoman"
-                    ? "grape"
-                    : file.category === "bukti_dukung"
-                    ? "teal"
-                    : "orange";
-                const categoryLabel =
-                  file.category === "pedoman"
-                    ? "Pedoman"
-                    : file.category === "bukti_dukung"
-                    ? "Mitigasi"
-                    : "Laporan";
+                const meta = categoryMeta[file.category];
                 const documentUrl = getSafeDocumentHref(file.url);
-                const isCreator = file.id.startsWith("manual-") && (
-                  file.uploader === identity?.name ||
-                  file.uploader === identity?.email ||
-                  identity?.role?.name?.toLowerCase() === "admin" ||
-                  identity?.roleName?.toLowerCase() === "admin"
-                );
+                const isCreator =
+                  file.id.startsWith("manual-") &&
+                  (file.uploader === identity?.name ||
+                    file.uploader === identity?.email ||
+                    identity?.role?.name?.toLowerCase() === "admin" ||
+                    identity?.roleName?.toLowerCase() === "admin");
 
                 return (
                   <Card
@@ -708,15 +846,11 @@ export default function RepositoryPage() {
                     withBorder
                     padding="sm"
                     radius="md"
-                    onClick={() => {
-                      if (AI_FEATURES_ENABLED && isSearching) setSelectedSearchFileId(file.id);
-                    }}
                     style={{
                       borderColor:
                         AI_FEATURES_ENABLED && isSearching && selectedSearchFile?.id === file.id
                           ? "var(--mantine-color-blue-filled)"
                           : "var(--mantine-color-default-border)",
-                      cursor: AI_FEATURES_ENABLED && isSearching ? "pointer" : undefined,
                     }}
                   >
                     <Stack gap="sm">
@@ -724,16 +858,30 @@ export default function RepositoryPage() {
                         <Group gap="xs" align="flex-start" wrap="nowrap" style={{ minWidth: 0 }}>
                           <IconFileText size={18} color="var(--mantine-color-blue-5)" style={{ flexShrink: 0, marginTop: 2 }} />
                           <Stack gap={4} style={{ minWidth: 0 }}>
-                            <Text size="sm" fw={700} style={{ wordBreak: "break-word" }}>
-                              {file.title}
-                            </Text>
+                            {documentUrl ? (
+                              <Anchor
+                                href={documentUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                underline="hover"
+                                size="sm"
+                                fw={700}
+                                style={{ wordBreak: "break-word" }}
+                              >
+                                {file.title}
+                              </Anchor>
+                            ) : (
+                              <Text size="sm" fw={700} style={{ wordBreak: "break-word" }}>
+                                {file.title}
+                              </Text>
+                            )}
                             <Text size="xs" c="dimmed">
                               No. {(currentPage - 1) * pageSize + idx + 1}
                             </Text>
                           </Stack>
                         </Group>
-                        <Badge color={categoryColor} variant="light" size="sm">
-                          {categoryLabel}
+                        <Badge color={meta.color} variant="light" size="sm">
+                          {meta.label}
                         </Badge>
                       </Group>
 
@@ -761,59 +909,71 @@ export default function RepositoryPage() {
 
                       {AI_FEATURES_ENABLED && isSearching && (
                         <Text size="xs" c="dimmed">
-                          Tap kartu untuk melihat alasan rekomendasi.
+                          Pilih Alasan untuk melihat kenapa dokumen ini muncul di hasil pencarian.
                         </Text>
                       )}
 
-                      <Group gap="xs">
+                      <Group gap="xs" wrap="wrap">
+                        {AI_FEATURES_ENABLED && isSearching && (
+                          <Button
+                            variant="light"
+                            color="blue"
+                            size="sm"
+                            h={44}
+                            leftSection={<IconBulb size={16} />}
+                            onClick={() => setSelectedSearchFileId(file.id)}
+                          >
+                            Alasan
+                          </Button>
+                        )}
                         <Button
                           component="a"
                           href={documentUrl ?? undefined}
                           target="_blank"
                           rel="noopener noreferrer"
                           variant="light"
-                          size="xs"
-                          leftSection={<IconExternalLink size={14} />}
-                          onClick={(event) => event.stopPropagation()}
+                          size="sm"
+                          h={44}
+                          leftSection={<IconExternalLink size={16} />}
                         >
                           Buka
                         </Button>
-                        {AI_FEATURES_ENABLED && <Button
-                          variant="light"
-                          color="grape"
-                          size="xs"
-                          leftSection={<IconSparkles size={14} />}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            handleViewSummary(file);
-                          }}
-                        >
-                          Ringkasan
-                        </Button>}
+                        {AI_FEATURES_ENABLED && (
+                          <Button
+                            variant="light"
+                            color="grape"
+                            size="sm"
+                            h={44}
+                            leftSection={<IconSparkles size={16} />}
+                            onClick={() => handleViewSummary(file)}
+                          >
+                            Ringkasan
+                          </Button>
+                        )}
                         {isCreator && (
                           <>
-                            <ActionIcon
-                              color="yellow"
-                              variant="subtle"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleEditFile(file);
-                              }}
-                              title="Edit Dokumen"
-                            >
-                              <IconPencil size={16} />
-                            </ActionIcon>
-                            <ActionIcon
-                              color="red"
-                              variant="subtle"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleDeleteFile(file.id);
-                              }}
-                              title="Hapus Dokumen"
-                            >
-                              <IconTrash size={16} />
-                            </ActionIcon>
+                            <Tooltip label="Edit dokumen">
+                              <ActionIcon
+                                size={44}
+                                color="yellow"
+                                variant="light"
+                                aria-label="Edit dokumen"
+                                onClick={() => handleEditFile(file)}
+                              >
+                                <IconPencil size={18} />
+                              </ActionIcon>
+                            </Tooltip>
+                            <Tooltip label="Hapus dokumen">
+                              <ActionIcon
+                                size={44}
+                                color="red"
+                                variant="light"
+                                aria-label="Hapus dokumen"
+                                onClick={() => handleDeleteFile(file)}
+                              >
+                                <IconTrash size={18} />
+                              </ActionIcon>
+                            </Tooltip>
                           </>
                         )}
                       </Group>
@@ -882,13 +1042,24 @@ export default function RepositoryPage() {
               </Stack>
 
               {selectedSearchFile.searchMethod === "semantic" && typeof selectedSearchFile.matchScore === "number" && (
-                <Card withBorder padding="sm" radius="md" bg="var(--mantine-color-blue-light)">
-                  <Text size="xs" c="dimmed">
-                    Tingkat relevansi
-                  </Text>
-                  <Text size="xl" fw={800} c="blue">
-                    {selectedSearchFile.matchScore}%
-                  </Text>
+                <Card withBorder padding="sm" radius="md">
+                  <Group justify="space-between" mb={6}>
+                    <Text size="xs" c="dimmed">Tingkat relevansi</Text>
+                    <Text size="sm" fw={700}>{selectedSearchFile.matchScore}%</Text>
+                  </Group>
+                  <Progress
+                    value={selectedSearchFile.matchScore}
+                    color={
+                      selectedSearchFile.matchScore >= 75
+                        ? "teal"
+                        : selectedSearchFile.matchScore >= 50
+                        ? "blue"
+                        : "gray"
+                    }
+                    size="sm"
+                    radius="xl"
+                    aria-label={`Tingkat relevansi ${selectedSearchFile.matchScore}%`}
+                  />
                 </Card>
               )}
 
@@ -898,21 +1069,8 @@ export default function RepositoryPage() {
 
               <Stack gap="xs">
                 <Group gap="xs">
-                  <Badge
-                    color={
-                      selectedSearchFile.category === "pedoman"
-                        ? "grape"
-                        : selectedSearchFile.category === "bukti_dukung"
-                        ? "teal"
-                        : "orange"
-                    }
-                    variant="light"
-                  >
-                    {selectedSearchFile.category === "pedoman"
-                      ? "Pedoman"
-                      : selectedSearchFile.category === "bukti_dukung"
-                      ? "Mitigasi"
-                      : "Laporan"}
+                  <Badge color={categoryMeta[selectedSearchFile.category].color} variant="light">
+                    {categoryMeta[selectedSearchFile.category].label}
                   </Badge>
                   <Badge variant="outline">{selectedSearchFile.tahun}</Badge>
                 </Group>
@@ -1023,7 +1181,12 @@ export default function RepositoryPage() {
             <Button variant="default" onClick={() => setUploadOpened(false)}>
               Batal
             </Button>
-            <Button onClick={handleSaveUpload}>Simpan Berkas</Button>
+            <Button
+              onClick={handleSaveUpload}
+              disabled={uploadDocType === "upload" && uploading}
+            >
+              {editingId !== null ? "Simpan Perubahan" : "Simpan Berkas"}
+            </Button>
           </Group>
         </Stack>
       </Modal>
@@ -1062,6 +1225,11 @@ export default function RepositoryPage() {
         radius="md"
       >
         <Stack gap="md">
+          {fileToDelete?.title && (
+            <Text size="sm" fw={600}>
+              {fileToDelete.title}
+            </Text>
+          )}
           <Text size="sm" c="dimmed">
             Apakah Anda yakin ingin menghapus dokumen ini dari repositori? Tindakan ini tidak dapat dibatalkan.
           </Text>
@@ -1217,24 +1385,4 @@ function parseInlineBold(text: string) {
     }
     return part;
   });
-}
-
-// Inline helper for layout
-function ThemeIcon({ children, color, size, radius }: any) {
-  return (
-    <div
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: size === "lg" ? 36 : 28,
-        height: size === "lg" ? 36 : 28,
-        borderRadius: radius === "md" ? "6px" : "3px",
-        backgroundColor: `var(--mantine-color-${color}-light)`,
-        color: `var(--mantine-color-${color}-filled)`,
-      }}
-    >
-      {children}
-    </div>
-  );
 }
