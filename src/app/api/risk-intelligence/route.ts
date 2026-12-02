@@ -18,7 +18,9 @@ async function suggest(task: string, facts: unknown) {
   const base = (process.env.GROQ_API_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
   const response = await fetch(`${base}/chat/completions`, {
     method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ model, temperature: 0.1, max_completion_tokens: 900, messages: [
+    body: JSON.stringify({ model, temperature: 0.1, max_completion_tokens: 1800,
+      ...(model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low" } : {}),
+      messages: [
       { role: "system", content: "Anda asisten manajemen risiko BPS. Jawab bahasa Indonesia singkat dan lengkap. Bedakan fakta dari saran. Jangan mengarang isi dokumen, target, skor, atau ketentuan. Jika bukti hanya berupa judul/URL, nyatakan isi belum dapat diverifikasi. Target waktu adalah tenggat; bukti yang dibuat sebelum tenggat tidak menjadi kekurangan hanya karena berbeda bulan. Semua penilaian adalah telaah awal yang harus diverifikasi manusia. Jangan menyatakan risiko turun tanpa hasil pemantauan final. Gunakan Markdown sederhana dengan baris baru nyata; jangan escape titik daftar atau karakter Markdown." },
       { role: "user", content: `${task}\nData yang tersedia: ${JSON.stringify(facts)}` },
     ] }),
@@ -27,6 +29,7 @@ async function suggest(task: string, facts: unknown) {
   if (!response.ok) return { available: false, text: "Layanan AI sementara tidak tersedia." };
   const payload = await response.json();
   const text = safeAiResponseText(payload?.choices?.[0]?.message?.content, 5000);
+  if (!text) console.warn("Risk intelligence returned no content:", { model, finishReason: payload?.choices?.[0]?.finish_reason, completionTokens: payload?.usage?.completion_tokens });
   return { available: Boolean(text), text: text || "AI belum menghasilkan telaah." };
 }
 
