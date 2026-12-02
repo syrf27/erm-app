@@ -392,6 +392,7 @@ export function CrudTable({ resource }: CrudTableProps) {
           withTableBorder
           verticalSpacing="sm"
           miw={Math.max(520, fields.length * 180 + 120)}
+          style={{ whiteSpace: "nowrap" }}
         >
           <Table.Thead>
             <Table.Tr>
@@ -404,7 +405,7 @@ export function CrudTable({ resource }: CrudTableProps) {
           <Table.Tbody>
             {isLoading ? (
               <Table.Tr>
-                <Table.Td colSpan={fields.length + 1}>
+                <Table.Td colSpan={fields.length + 1} style={{ whiteSpace: "normal" }}>
                   <Group justify="center" gap="xs" py="md" c="dimmed">
                     <Loader size="sm" />
                     <Text size="sm">Memuat data...</Text>
@@ -413,7 +414,7 @@ export function CrudTable({ resource }: CrudTableProps) {
               </Table.Tr>
             ) : tableQuery?.isError ? (
               <Table.Tr>
-                <Table.Td colSpan={fields.length + 1}>
+                <Table.Td colSpan={fields.length + 1} style={{ whiteSpace: "normal" }}>
                   <Alert
                     color="red"
                     variant="light"
@@ -439,7 +440,7 @@ export function CrudTable({ resource }: CrudTableProps) {
               </Table.Tr>
             ) : data.length === 0 ? (
               <Table.Tr>
-                <Table.Td colSpan={fields.length + 1}>
+                <Table.Td colSpan={fields.length + 1} style={{ whiteSpace: "normal" }}>
                   <Stack align="center" gap="xs" py="lg">
                     <IconDatabase size={28} color="var(--mantine-color-dimmed)" />
                     <Text size="sm" fw={600}>
@@ -462,9 +463,9 @@ export function CrudTable({ resource }: CrudTableProps) {
             ) : (
               data.map((item: any) => (
                 <Table.Tr key={item.id}>
-                  {fields.map((f) => (
-                    <Table.Td key={f.key}>
-                      {f.key === "warna" ? (
+                  {fields.map((f) => {
+                    const content =
+                      f.key === "warna" ? (
                         <Group gap="xs">
                           <span
                             style={{
@@ -491,9 +492,25 @@ export function CrudTable({ resource }: CrudTableProps) {
                             String(item[f.key] ?? "")
                       ) : (
                         String(item[f.key] ?? "")
-                      )}
-                    </Table.Td>
-                  ))}
+                      );
+
+                    return (
+                      <Table.Td
+                        key={f.key}
+                        style={
+                          f.key === "deskripsi"
+                            ? { whiteSpace: "normal", minWidth: 240 }
+                            : undefined
+                        }
+                      >
+                        {f.key === "deskripsi" ? (
+                          <div style={{ maxWidth: 360 }}>{content}</div>
+                        ) : (
+                          content
+                        )}
+                      </Table.Td>
+                    );
+                  })}
                   <Table.Td>
                     <Group gap="xs">
                       <Tooltip label={`Edit ${label}`}>
