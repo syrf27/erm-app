@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useList } from "@refinedev/core";
 import {
   Title,
@@ -19,9 +19,29 @@ import {
   Modal,
   Radio,
   Divider,
+  TextInput,
+  Select,
+  ActionIcon,
+  Tooltip,
+  CopyButton,
+  Paper,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconBell, IconAlertCircle, IconCheck, IconBrandWhatsapp, IconHistory } from "@tabler/icons-react";
+import {
+  IconBell,
+  IconAlertCircle,
+  IconCheck,
+  IconBrandWhatsapp,
+  IconHistory,
+  IconSearch,
+  IconEye,
+  IconRefresh,
+  IconCopy,
+  IconClock,
+  IconUser,
+  IconPhone,
+  IconFilter,
+} from "@tabler/icons-react";
 import type { ManualWhatsAppRecipient, WhatsAppReminderPreview } from "@/lib/whatsapp-notification";
 
 type ReminderLog = {
@@ -35,8 +55,38 @@ type ReminderLog = {
   error: string | null;
   sentBy: string | null;
   createdAt: string;
-  rencanaPenanganan?: { identifikasiRisiko?: { risiko?: string | null } | null } | null;
+  rencanaPenanganan?: {
+    id: number;
+    identifikasiRisiko?: { risiko?: string | null } | null;
+  } | null;
 };
+
+const reminderStatusMeta: Record<string, { label: string; color: string }> = {
+  sent: { label: "Terkirim", color: "teal" },
+  skipped: { label: "Dilewati", color: "yellow" },
+  failed: { label: "Gagal", color: "red" },
+};
+
+const reminderChannelLabel = (channel: string) =>
+  channel === "whatsapp" ? "WhatsApp" : "Notifikasi aplikasi";
+
+const reminderSourceLabel = (source: string | null | undefined) => {
+  if (source === "team") return "Tim Kerja";
+  if (source === "user") return "Pengguna";
+  if (source === "manual") return "Nomor manual";
+  return source || "-";
+};
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Group align="flex-start" gap="sm" wrap="nowrap">
+      <Text size="xs" c="dimmed" fw={600} style={{ width: 112, flexShrink: 0 }}>
+        {label}
+      </Text>
+      <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
+    </Group>
+  );
+}
 
 export default function NotificationCenterPage() {
   const { result, query } = useList({
@@ -57,6 +107,11 @@ export default function NotificationCenterPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [history, setHistory] = useState<ReminderLog[]>([]);
   const [historyRtp, setHistoryRtp] = useState<{ id: number; risk: string } | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historySearch, setHistorySearch] = useState("");
+  const [historyStatus, setHistoryStatus] = useState<string | null>(null);
+  const [historyChannel, setHistoryChannel] = useState<string | null>(null);
+  const [selectedLog, setSelectedLog] = useState<ReminderLog | null>(null);
 
   const rtpList = useMemo(() => result?.data ?? [], [result?.data]);
 
@@ -67,6 +122,32 @@ export default function NotificationCenterPage() {
       return !hasRealisasi;
     });
   }, [rtpList]);
+
+  const historyStats = useMemo(() => {
+    return history.reduce(
+      (acc, log) => {
+        acc.total += 1;
+        if (log.status === "sent") acc.sent += 1;
+        else if (log.status === "skipped") acc.skipped += 1;
+        else acc.failed += 1;
+        return acc;
+      },
+      { total: 0, sent: 0, skipped: 0, failed: 0 }
+    );
+  }, [history]);
+
+  const filteredHistory = useMemo(() => {
+    const query = historySearch.trim().toLowerCase();
+    return history.filter((log) => {
+      if (historyStatus && log.status !== historyStatus) return false;
+      if (historyChannel && log.channel !== historyChannel) return false;
+      if (!query) return true;
+      const risk = log.rencanaPenanganan?.identifikasiRisiko?.risiko ?? "";
+      return [risk, log.recipientName ?? "", log.recipientPhone ?? "", log.sentBy ?? "", log.error ?? ""].some(
+        (value) => value.toLowerCase().includes(query)
+      );
+    });
+  }, [history, historySearch, historyStatus, historyChannel]);
 
   const parseManualRecipients = (value: string): ManualWhatsAppRecipient[] =>
     value
@@ -163,6 +244,11 @@ export default function NotificationCenterPage() {
     setHistoryOpen(true);
     setHistoryLoading(true);
     setHistoryRtp(rtp ?? null);
+    setHistoryError(null);
+    setHistorySearch("");
+    setHistoryStatus(null);
+    setHistoryChannel(null);
+    setSelectedLog(null);
     try {
       const params = new URLSearchParams({ limit: "200" });
       if (rtp) params.set("rtpId", String(rtp.id));
@@ -171,10 +257,25 @@ export default function NotificationCenterPage() {
       if (!response.ok) throw new Error(result?.error || "Gagal mengambil riwayat pengingat");
       setHistory(result.data ?? []);
     } catch (error: any) {
-      notifications.show({ title: "Gagal", message: error?.message || "Gagal mengambil riwayat pengingat", color: "red" });
+      setHistory([]);
+      setHistoryError(error?.message || "Gagal mengambil riwayat pengingat");
     } finally {
       setHistoryLoading(false);
     }
+  };
+
+  const handleResend = (log: ReminderLog) => {
+    const rtpId = log.rencanaPenanganan?.id;
+    if (!rtpId) return;
+    setSelectedLog(null);
+    setHistoryOpen(false);
+    void openReminderModal([rtpId]);
+  };
+
+  const resetHistoryFilters = () => {
+    setHistorySearch("");
+    setHistoryStatus(null);
+    setHistoryChannel(null);
   };
 
   if (query.isPending) {
@@ -417,60 +518,481 @@ export default function NotificationCenterPage() {
         title={
           <Group gap="xs">
             <IconHistory size={18} />
-            <span>
-              Riwayat Pengingat{historyRtp ? ` — Risiko: ${historyRtp.risk}` : " (Semua)"}
-            </span>
+            <span>Riwayat Pengingat</span>
+            <Badge variant="light" color="gray" size="sm">
+              {historyRtp ? "Per risiko" : "Semua"}
+            </Badge>
           </Group>
         }
         size="xl"
       >
         {historyLoading ? (
           <Center py="xl"><Loader size="sm" /></Center>
-        ) : history.length === 0 ? (
-          <Alert color="gray">
-            {historyRtp ? "Belum ada riwayat pengingat untuk risiko ini." : "Belum ada riwayat pengingat."}
+        ) : historyError ? (
+          <Alert color="red" icon={<IconAlertCircle size={18} />} title="Gagal memuat riwayat">
+            <Stack gap="xs">
+              <Text size="sm">{historyError}</Text>
+              <Group>
+                <Button size="xs" variant="light" color="red" onClick={() => openHistory(historyRtp ?? undefined)}>
+                  Coba lagi
+                </Button>
+              </Group>
+            </Stack>
           </Alert>
+        ) : history.length === 0 ? (
+          <Card withBorder radius="md" padding="xl">
+            <Stack align="center" gap="xs">
+              <IconHistory size={32} color="var(--mantine-color-gray-5)" />
+              <Text fw={500}>Belum ada riwayat pengingat</Text>
+              <Text size="sm" c="dimmed" ta="center" style={{ maxWidth: 380 }}>
+                {historyRtp
+                  ? "Risiko ini belum pernah dikirimi pengingat."
+                  : "Pengingat yang Anda kirim akan muncul di sini."}
+              </Text>
+              {historyRtp && (
+                <Button variant="light" size="xs" onClick={() => openHistory()}>
+                  Lihat semua riwayat
+                </Button>
+              )}
+            </Stack>
+          </Card>
         ) : (
-          <Stack gap="sm">
+          <Stack gap="md">
             {historyRtp && (
-              <Group justify="flex-end">
+              <Group justify="space-between" gap="xs" wrap="nowrap">
+                <Text size="xs" c="dimmed" lineClamp={2}>Risiko: {historyRtp.risk}</Text>
                 <Button variant="subtle" size="xs" onClick={() => openHistory()}>
                   Tampilkan semua risiko
                 </Button>
               </Group>
             )}
-            <ScrollArea type="auto" scrollbarSize={12} offsetScrollbars>
-              <Table miw={1340} striped highlightOnHover style={{ tableLayout: "fixed" }}>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th style={{ width: 175 }}>Waktu</Table.Th>
-                    <Table.Th style={{ width: 330 }}>Risiko</Table.Th>
-                    <Table.Th style={{ width: 175 }}>Kanal</Table.Th>
-                    <Table.Th style={{ width: 230 }}>Penerima</Table.Th>
-                    <Table.Th style={{ width: 130 }}>Status</Table.Th>
-                    <Table.Th style={{ width: 160 }}>Pengirim</Table.Th>
-                    <Table.Th style={{ width: 250 }}>Detail</Table.Th>
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {history.map((log) => (
-                  <Table.Tr key={log.id}>
-                    <Table.Td style={{ whiteSpace: "nowrap" }}>{new Date(log.createdAt).toLocaleString("id-ID")}</Table.Td>
-                    <Table.Td style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{log.rencanaPenanganan?.identifikasiRisiko?.risiko || "-"}</Table.Td>
-                    <Table.Td style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{log.channel === "whatsapp" ? "WhatsApp" : "Notifikasi aplikasi"}</Table.Td>
-                    <Table.Td style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{log.recipientName || "-"}{log.recipientPhone ? ` (${log.recipientPhone})` : ""}</Table.Td>
-                    <Table.Td>
-                      <Badge color={log.status === "sent" ? "green" : log.status === "skipped" ? "yellow" : "red"}>
-                        {log.status === "sent" ? "Terkirim" : log.status === "skipped" ? "Dilewati" : "Gagal"}
-                      </Badge>
-                    </Table.Td>
-                    <Table.Td style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{log.sentBy || "-"}</Table.Td>
-                    <Table.Td style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}>{log.error || log.providerMessageId || "-"}</Table.Td>
-                  </Table.Tr>
+
+            <Group gap="xs" wrap="wrap">
+              <Badge variant="light" color="gray">Total {historyStats.total}</Badge>
+              <Badge variant="light" color="teal">Terkirim {historyStats.sent}</Badge>
+              <Badge variant="light" color="yellow">Dilewati {historyStats.skipped}</Badge>
+              <Badge variant="light" color="red">Gagal {historyStats.failed}</Badge>
+            </Group>
+
+            <Group gap="sm" wrap="wrap" align="flex-end">
+              <TextInput
+                size="sm"
+                style={{ flex: 1, minWidth: 220 }}
+                placeholder="Cari risiko, penerima, atau pengirim"
+                leftSection={<IconSearch size={14} />}
+                value={historySearch}
+                onChange={(event) => setHistorySearch(event.currentTarget.value)}
+                aria-label="Cari riwayat pengingat"
+              />
+              <Select
+                size="sm"
+                w={150}
+                placeholder="Status"
+                data={[
+                  { value: "sent", label: "Terkirim" },
+                  { value: "skipped", label: "Dilewati" },
+                  { value: "failed", label: "Gagal" },
+                ]}
+                value={historyStatus}
+                onChange={setHistoryStatus}
+                leftSection={<IconFilter size={14} />}
+                clearable
+                aria-label="Filter status pengingat"
+              />
+              <Select
+                size="sm"
+                w={190}
+                placeholder="Kanal"
+                data={[
+                  { value: "whatsapp", label: "WhatsApp" },
+                  { value: "push", label: "Notifikasi aplikasi" },
+                ]}
+                value={historyChannel}
+                onChange={setHistoryChannel}
+                clearable
+                aria-label="Filter kanal pengingat"
+              />
+            </Group>
+
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">
+                Menampilkan {filteredHistory.length} dari {history.length} log
+              </Text>
+              {(historySearch || historyStatus || historyChannel) && (
+                <Button variant="subtle" size="xs" onClick={resetHistoryFilters}>
+                  Reset filter
+                </Button>
+              )}
+            </Group>
+
+            {filteredHistory.length === 0 ? (
+              <Card withBorder radius="md" padding="lg">
+                <Stack align="center" gap="xs">
+                  <IconSearch size={28} color="var(--mantine-color-gray-5)" />
+                  <Text fw={500}>Tidak ada log yang cocok</Text>
+                  <Text size="sm" c="dimmed" ta="center">
+                    Ubah kata kunci atau reset filter untuk melihat seluruh riwayat.
+                  </Text>
+                  <Button variant="light" size="xs" onClick={resetHistoryFilters}>
+                    Reset filter
+                  </Button>
+                </Stack>
+              </Card>
+            ) : (
+              <>
+                <ScrollArea type="auto" scrollbarSize={12} offsetScrollbars visibleFrom="sm">
+                  <Table miw={1410} striped highlightOnHover style={{ tableLayout: "fixed" }}>
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th style={{ width: 160 }}>Waktu</Table.Th>
+                        <Table.Th style={{ width: 300 }}>Risiko</Table.Th>
+                        <Table.Th style={{ width: 150 }}>Kanal</Table.Th>
+                        <Table.Th style={{ width: 210 }}>Penerima</Table.Th>
+                        <Table.Th style={{ width: 120 }}>Status</Table.Th>
+                        <Table.Th style={{ width: 150 }}>Pengirim</Table.Th>
+                        <Table.Th style={{ width: 200 }}>Detail</Table.Th>
+                        <Table.Th style={{ width: 120 }} align="center">Aksi</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {filteredHistory.map((log) => (
+                        <Table.Tr key={log.id}>
+                          <Table.Td style={{ whiteSpace: "nowrap" }}>
+                            <Text size="xs">{new Date(log.createdAt).toLocaleString("id-ID")}</Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm" lineClamp={2} style={{ overflowWrap: "anywhere" }}>
+                              {log.rencanaPenanganan?.identifikasiRisiko?.risiko || "-"}
+                            </Text>
+                          </Table.Td>
+                          <Table.Td>
+                            <Group gap={6} wrap="nowrap">
+                              {log.channel === "whatsapp" ? (
+                                <IconBrandWhatsapp size={15} color="var(--mantine-color-green-7)" />
+                              ) : (
+                                <IconBell size={15} color="var(--mantine-color-blue-6)" />
+                              )}
+                              <Text size="sm">{reminderChannelLabel(log.channel)}</Text>
+                            </Group>
+                          </Table.Td>
+                          <Table.Td>
+                            <Stack gap={0}>
+                              <Text size="sm" lineClamp={1}>{log.recipientName || "-"}</Text>
+                              {log.recipientPhone && (
+                                <Text size="xs" c="dimmed">{log.recipientPhone}</Text>
+                              )}
+                            </Stack>
+                          </Table.Td>
+                          <Table.Td>
+                            <Badge variant="light" color={reminderStatusMeta[log.status]?.color || "gray"}>
+                              {reminderStatusMeta[log.status]?.label || log.status}
+                            </Badge>
+                          </Table.Td>
+                          <Table.Td>
+                            <Text size="sm" lineClamp={1}>{log.sentBy || "-"}</Text>
+                          </Table.Td>
+                          <Table.Td>
+                            {log.error ? (
+                              <Text size="xs" c="red" lineClamp={2} style={{ overflowWrap: "anywhere" }}>{log.error}</Text>
+                            ) : log.providerMessageId ? (
+                              <Text size="xs" c="dimmed" ff="monospace" lineClamp={1}>{log.providerMessageId}</Text>
+                            ) : (
+                              <Text size="xs" c="dimmed">-</Text>
+                            )}
+                          </Table.Td>
+                          <Table.Td>
+                            <Group gap={4} justify="center" wrap="nowrap">
+                              <Tooltip label="Lihat detail">
+                                <ActionIcon
+                                  variant="light"
+                                  color="gray"
+                                  size="sm"
+                                  aria-label="Lihat detail riwayat pengingat"
+                                  onClick={() => setSelectedLog(log)}
+                                >
+                                  <IconEye size={16} />
+                                </ActionIcon>
+                              </Tooltip>
+                              {log.recipientPhone && (
+                                <CopyButton value={log.recipientPhone} timeout={1500}>
+                                  {({ copied, copy }) => (
+                                    <Tooltip label={copied ? "Nomor tersalin" : "Salin nomor penerima"}>
+                                      <ActionIcon
+                                        variant="light"
+                                        color={copied ? "teal" : "gray"}
+                                        size="sm"
+                                        aria-label="Salin nomor penerima"
+                                        onClick={copy}
+                                      >
+                                        {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                                      </ActionIcon>
+                                    </Tooltip>
+                                  )}
+                                </CopyButton>
+                              )}
+                              <Tooltip label="Kirim ulang pengingat">
+                                <ActionIcon
+                                  variant="light"
+                                  color="blue"
+                                  size="sm"
+                                  aria-label="Kirim ulang pengingat"
+                                  disabled={!log.rencanaPenanganan?.id}
+                                  onClick={() => handleResend(log)}
+                                >
+                                  <IconRefresh size={16} />
+                                </ActionIcon>
+                              </Tooltip>
+                            </Group>
+                          </Table.Td>
+                        </Table.Tr>
+                      ))}
+                    </Table.Tbody>
+                  </Table>
+                </ScrollArea>
+
+                <Stack gap="sm" hiddenFrom="sm">
+                  {filteredHistory.map((log) => (
+                    <Card key={log.id} withBorder radius="md" padding="sm">
+                      <Stack gap="xs">
+                        <Group justify="space-between" align="flex-start" wrap="nowrap" gap="sm">
+                          <Stack gap={2} style={{ minWidth: 0 }}>
+                            <Text size="sm" fw={600} lineClamp={2} style={{ overflowWrap: "anywhere" }}>
+                              {log.rencanaPenanganan?.identifikasiRisiko?.risiko || "-"}
+                            </Text>
+                            <Group gap={4} wrap="nowrap">
+                              <IconClock size={12} color="var(--mantine-color-gray-6)" />
+                              <Text size="xs" c="dimmed">{new Date(log.createdAt).toLocaleString("id-ID")}</Text>
+                            </Group>
+                          </Stack>
+                          <Badge variant="light" color={reminderStatusMeta[log.status]?.color || "gray"}>
+                            {reminderStatusMeta[log.status]?.label || log.status}
+                          </Badge>
+                        </Group>
+
+                        <Divider />
+
+                        <Group gap="lg" align="flex-start" wrap="wrap">
+                          <Stack gap={2}>
+                            <Text size="xs" c="dimmed">Kanal</Text>
+                            <Group gap={4} wrap="nowrap">
+                              {log.channel === "whatsapp" ? (
+                                <IconBrandWhatsapp size={14} color="var(--mantine-color-green-7)" />
+                              ) : (
+                                <IconBell size={14} color="var(--mantine-color-blue-6)" />
+                              )}
+                              <Text size="sm">{reminderChannelLabel(log.channel)}</Text>
+                            </Group>
+                          </Stack>
+                          <Stack gap={2} style={{ minWidth: 0 }}>
+                            <Text size="xs" c="dimmed">Penerima</Text>
+                            <Group gap={4} wrap="nowrap">
+                              <IconUser size={14} color="var(--mantine-color-gray-6)" />
+                              <Text size="sm" lineClamp={1}>{log.recipientName || "-"}</Text>
+                            </Group>
+                            {log.recipientPhone && (
+                              <Group gap={4} wrap="nowrap">
+                                <IconPhone size={14} color="var(--mantine-color-gray-6)" />
+                                <Text size="xs" c="dimmed">{log.recipientPhone}</Text>
+                              </Group>
+                            )}
+                          </Stack>
+                          <Stack gap={2} style={{ minWidth: 0 }}>
+                            <Text size="xs" c="dimmed">Pengirim</Text>
+                            <Text size="sm" lineClamp={1}>{log.sentBy || "-"}</Text>
+                          </Stack>
+                        </Group>
+
+                        {log.error && (
+                          <Alert color="red" icon={<IconAlertCircle size={16} />}>
+                            <Text size="xs" style={{ overflowWrap: "anywhere" }}>{log.error}</Text>
+                          </Alert>
+                        )}
+
+                        <Group justify="flex-end" gap="xs" wrap="wrap">
+                          <Button
+                            variant="light"
+                            color="gray"
+                            size="sm"
+                            h={44}
+                            leftSection={<IconEye size={16} />}
+                            onClick={() => setSelectedLog(log)}
+                          >
+                            Detail
+                          </Button>
+                          {log.recipientPhone && (
+                            <CopyButton value={log.recipientPhone} timeout={1500}>
+                              {({ copied, copy }) => (
+                                <Button
+                                  variant="light"
+                                  color={copied ? "teal" : "gray"}
+                                  size="sm"
+                                  h={44}
+                                  leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                                  onClick={copy}
+                                >
+                                  {copied ? "Tersalin" : "Salin nomor"}
+                                </Button>
+                              )}
+                            </CopyButton>
+                          )}
+                          <Button
+                            variant="light"
+                            color="blue"
+                            size="sm"
+                            h={44}
+                            leftSection={<IconRefresh size={16} />}
+                            disabled={!log.rencanaPenanganan?.id}
+                            onClick={() => handleResend(log)}
+                          >
+                            Kirim ulang
+                          </Button>
+                        </Group>
+                      </Stack>
+                    </Card>
                   ))}
-                </Table.Tbody>
-              </Table>
-            </ScrollArea>
+                </Stack>
+              </>
+            )}
+          </Stack>
+        )}
+      </Modal>
+
+      <Modal
+        opened={selectedLog !== null}
+        onClose={() => setSelectedLog(null)}
+        title={
+          <Group gap="xs">
+            <IconEye size={18} />
+            <span>Detail Riwayat Pengingat</span>
+          </Group>
+        }
+        size="lg"
+      >
+        {selectedLog && (
+          <Stack gap="md">
+            <Group gap="xs" wrap="wrap">
+              <Badge variant="light" color={reminderStatusMeta[selectedLog.status]?.color || "gray"}>
+                {reminderStatusMeta[selectedLog.status]?.label || selectedLog.status}
+              </Badge>
+              <Badge
+                variant="light"
+                color={selectedLog.channel === "whatsapp" ? "green" : "blue"}
+                leftSection={
+                  selectedLog.channel === "whatsapp" ? (
+                    <IconBrandWhatsapp size={12} />
+                  ) : (
+                    <IconBell size={12} />
+                  )
+                }
+              >
+                {reminderChannelLabel(selectedLog.channel)}
+              </Badge>
+            </Group>
+
+            <Paper withBorder p="sm" radius="md">
+              <Stack gap="sm">
+                <DetailRow label="Waktu">
+                  <Text size="sm">{new Date(selectedLog.createdAt).toLocaleString("id-ID")}</Text>
+                </DetailRow>
+                <DetailRow label="Risiko">
+                  <Text size="sm" style={{ overflowWrap: "anywhere" }}>
+                    {selectedLog.rencanaPenanganan?.identifikasiRisiko?.risiko || "-"}
+                  </Text>
+                </DetailRow>
+                <DetailRow label="Penerima">
+                  <Group gap="xs" wrap="wrap">
+                    <Text size="sm">{selectedLog.recipientName || "-"}</Text>
+                    {selectedLog.recipientPhone && (
+                      <Group gap={4} wrap="nowrap">
+                        <Text size="sm" c="dimmed">{selectedLog.recipientPhone}</Text>
+                        <CopyButton value={selectedLog.recipientPhone} timeout={1500}>
+                          {({ copied, copy }) => (
+                            <Tooltip label={copied ? "Nomor tersalin" : "Salin nomor"}>
+                              <ActionIcon
+                                variant="subtle"
+                                color={copied ? "teal" : "gray"}
+                                size="sm"
+                                aria-label="Salin nomor penerima"
+                                onClick={copy}
+                              >
+                                {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                              </ActionIcon>
+                            </Tooltip>
+                          )}
+                        </CopyButton>
+                      </Group>
+                    )}
+                  </Group>
+                </DetailRow>
+                <DetailRow label="Sumber nomor">
+                  <Text size="sm">{reminderSourceLabel(selectedLog.recipientSource)}</Text>
+                </DetailRow>
+                <DetailRow label="Pengirim">
+                  <Text size="sm">{selectedLog.sentBy || "-"}</Text>
+                </DetailRow>
+                <DetailRow label="ID pesan">
+                  {selectedLog.providerMessageId ? (
+                    <Group gap={4} wrap="nowrap">
+                      <Text size="sm" ff="monospace" style={{ overflowWrap: "anywhere" }}>
+                        {selectedLog.providerMessageId}
+                      </Text>
+                      <CopyButton value={selectedLog.providerMessageId} timeout={1500}>
+                        {({ copied, copy }) => (
+                          <Tooltip label={copied ? "ID tersalin" : "Salin ID pesan"}>
+                            <ActionIcon
+                              variant="subtle"
+                              color={copied ? "teal" : "gray"}
+                              size="sm"
+                              aria-label="Salin ID pesan"
+                              onClick={copy}
+                            >
+                              {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
+                            </ActionIcon>
+                          </Tooltip>
+                        )}
+                      </CopyButton>
+                    </Group>
+                  ) : (
+                    <Text size="sm" c="dimmed">-</Text>
+                  )}
+                </DetailRow>
+              </Stack>
+            </Paper>
+
+            {selectedLog.error && (
+              <Alert color="red" icon={<IconAlertCircle size={18} />} title="Pesan kesalahan">
+                <Text size="sm" style={{ overflowWrap: "anywhere" }}>{selectedLog.error}</Text>
+              </Alert>
+            )}
+
+            <Group justify="flex-end" gap="xs" wrap="wrap">
+              {selectedLog.recipientPhone && (
+                <CopyButton value={selectedLog.recipientPhone} timeout={1500}>
+                  {({ copied, copy }) => (
+                    <Button
+                      variant="light"
+                      color={copied ? "teal" : "gray"}
+                      size="sm"
+                      h={44}
+                      leftSection={copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
+                      onClick={copy}
+                    >
+                      {copied ? "Tersalin" : "Salin nomor"}
+                    </Button>
+                  )}
+                </CopyButton>
+              )}
+              <Button
+                color="blue"
+                size="sm"
+                h={44}
+                leftSection={<IconRefresh size={16} />}
+                disabled={!selectedLog.rencanaPenanganan?.id}
+                onClick={() => handleResend(selectedLog)}
+              >
+                Kirim ulang
+              </Button>
+            </Group>
           </Stack>
         )}
       </Modal>
