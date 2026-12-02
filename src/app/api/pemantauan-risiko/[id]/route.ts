@@ -463,6 +463,9 @@ export async function POST(
           status: PEMANTAUAN_STATUS.SUBMITTED,
           submittedBy: actor.name || actor.email,
           submittedAt: new Date(),
+          returnedBy: null,
+          returnedAt: null,
+          returnReason: null,
           version: { increment: 1 },
         },
       });

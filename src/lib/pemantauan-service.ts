@@ -398,6 +398,9 @@ export async function submitMonitoring(
         status: PEMANTAUAN_STATUS.SUBMITTED,
         submittedBy: actor.name || actor.email,
         submittedAt: new Date(),
+        returnedBy: null,
+        returnedAt: null,
+        returnReason: null,
       };
 
       if (existing) {

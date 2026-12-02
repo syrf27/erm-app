@@ -233,6 +233,7 @@ export default function PemantauanRisikoPage() {
       const payload = await res.json().catch(() => ({}));
       if (res.ok) {
         const m = payload.monitoring;
+        setSelected({ ...row, monitoring: m, statusPemantauan: m.status });
         setMonitoringId(m.id);
         setVersion(m.version);
         setIntelligenceReview(m.aiEvidenceReview ?? "");
@@ -940,13 +941,13 @@ export default function PemantauanRisikoPage() {
             </Stack>
           </Card>}
           {selected && (canEdit || selected.monitoring?.status === "SUBMITTED" || intelligenceReview) && (
-            <Card withBorder padding="sm">
+            <Card withBorder padding="sm" style={{ borderInlineStart: "3px solid var(--mantine-color-blue-6)" }}>
               <Group justify="space-between" align="center" gap="md" wrap="wrap">
                 <Stack gap={2} style={{ flex: "1 1 260px" }}>
-                  <Text size="sm" fw={600}>Telaah bukti</Text>
+                  <Group gap="xs"><Text size="sm" fw={600}>Telaah bukti</Text><Badge size="xs" color="blue" variant="light">AI</Badge></Group>
                   <Text size="xs" c="dimmed" aria-live="polite">
                     {reviewLoading ? "AI sedang membandingkan bukti dengan target dan realisasi."
-                      : intelligenceReview ? "Hasil telaah tersedia. Buka untuk melihat alasan dan hal yang perlu diverifikasi."
+                      : intelligenceReview ? "Hasil telaah AI tersedia. Buka untuk melihat alasan dan hal yang perlu diverifikasi."
                       : "Periksa kesesuaian berkas dan realisasi sebelum mengajukan pemantauan."}
                   </Text>
                   {reviewError && <Text size="xs" c="red" role="alert">Telaah belum berhasil: {reviewError}</Text>}
@@ -1013,7 +1014,7 @@ export default function PemantauanRisikoPage() {
 
           {selected?.monitoring?.status === "FINAL" && wasAutomatedMonitoringDecision(selected.monitoring) &&
             <Alert color="blue" title="Disetujui otomatis oleh AI">Alasan keputusan tercatat di riwayat pengajuan.</Alert>}
-          {selected?.monitoring?.returnReason && (
+          {selected?.monitoring?.status === "RETURNED" && selected.monitoring.returnReason && (
             <Alert color="orange" title={wasAutomatedMonitoringDecision(selected.monitoring) ? "Dikembalikan otomatis oleh AI" : "Catatan penolakan dari Admin"}>
               {selected.monitoring.returnReason}
             </Alert>
