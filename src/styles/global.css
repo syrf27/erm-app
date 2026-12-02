@@ -82,16 +82,12 @@ body {
   min-width: 0;
 }
 
-.risk-reference-layout--collapsed {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .risk-reference-nav,
 .risk-reference-content {
   min-width: 0;
 }
 
-.risk-reference-nav {
+.risk-reference-layout .risk-reference-nav {
   position: sticky;
   top: 88px;
   align-self: start;
@@ -101,12 +97,12 @@ body {
   max-height: min(640px, calc(100dvh - 260px));
 }
 
-.risk-reference-nav-item {
+.risk-reference-nav .risk-reference-nav-item {
   position: relative;
   display: flex;
   align-items: center;
   width: 100%;
-  padding: 8px 12px 8px 16px;
+  padding: 8px 12px 8px 18px;
   border-radius: 8px;
   background: transparent;
   color: var(--mantine-color-text);
@@ -115,10 +111,10 @@ body {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.risk-reference-nav-item::before {
+.risk-reference-nav .risk-reference-nav-item::before {
   content: "";
   position: absolute;
-  left: 5px;
+  left: 6px;
   top: 50%;
   width: 3px;
   height: 18px;

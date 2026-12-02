@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 
 import {
-  ActionIcon,
   Badge,
   Box,
   Button,
@@ -20,15 +19,11 @@ import {
   TextInput,
   ThemeIcon,
   Title,
-  Tooltip,
   UnstyledButton,
 } from "@mantine/core";
-import { useLocalStorage } from "@mantine/hooks";
 import {
   IconBuildingSkyscraper,
   IconFolders,
-  IconLayoutSidebarLeftCollapse,
-  IconLayoutSidebarLeftExpand,
   IconListSearch,
   IconRulerMeasure,
   IconScale,
@@ -186,10 +181,6 @@ function PageContent() {
   const router = useRouter();
   const pathname = usePathname();
   const [menuSearch, setMenuSearch] = useState("");
-  const [navCollapsed, setNavCollapsed] = useLocalStorage<boolean>({
-    key: "penetapan-konteks-nav-collapsed",
-    defaultValue: false,
-  });
   const activeItemRef = useRef<HTMLButtonElement | null>(null);
   const requestedTab = searchParams.get("tab");
   const activeTab = tabs.find((tab) => tab.value === requestedTab) ?? tabs[0];
@@ -217,7 +208,7 @@ function PageContent() {
 
   useEffect(() => {
     activeItemRef.current?.scrollIntoView({ block: "nearest" });
-  }, [activeTab.value, navCollapsed]);
+  }, [activeTab.value]);
 
   const goToTab = (value: string | null) => {
     if (!value) return;
@@ -243,31 +234,17 @@ function PageContent() {
         </Badge>
       </Group>
 
-      <Box className={`risk-reference-layout${navCollapsed ? " risk-reference-layout--collapsed" : ""}`}>
-        {!navCollapsed && (
-          <Card withBorder radius="md" p="sm" className="risk-reference-nav" visibleFrom="sm">
-            <Stack gap="sm">
-              <Group justify="space-between" align="center">
-                <Text size="xs" fw={700} tt="uppercase" c="dimmed">
-                  Jenis Data
-                </Text>
-                <Group gap={4} align="center">
-                  <Badge size="xs" variant="light" color="gray">
-                    {visibleCount === tabs.length ? tabs.length : `${visibleCount}/${tabs.length}`}
-                  </Badge>
-                  <Tooltip label="Sembunyikan menu">
-                    <ActionIcon
-                      variant="subtle"
-                      color="gray"
-                      size="sm"
-                      aria-label="Sembunyikan menu"
-                      onClick={() => setNavCollapsed(true)}
-                    >
-                      <IconLayoutSidebarLeftCollapse size={16} />
-                    </ActionIcon>
-                  </Tooltip>
-                </Group>
-              </Group>
+      <Box className="risk-reference-layout">
+        <Card withBorder radius="md" p="sm" className="risk-reference-nav" visibleFrom="sm">
+          <Stack gap="sm">
+            <Group justify="space-between" align="center">
+              <Text size="xs" fw={700} tt="uppercase" c="dimmed">
+                Jenis Data
+              </Text>
+              <Badge size="xs" variant="light" color="gray">
+                {visibleCount === tabs.length ? tabs.length : `${visibleCount}/${tabs.length}`}
+              </Badge>
+            </Group>
 
             <TextInput
               aria-label="Cari jenis data referensi"
@@ -332,9 +309,8 @@ function PageContent() {
             <Text size="xs" c="dimmed" px="xs">
               Menampilkan {visibleCount} dari {tabs.length} jenis data
             </Text>
-            </Stack>
-          </Card>
-        )}
+          </Stack>
+        </Card>
 
         <Stack gap="md" className="risk-reference-content">
           <Card withBorder radius="md" p="sm" hiddenFrom="sm">
@@ -368,18 +344,6 @@ function PageContent() {
                     </Text>
                   </div>
                 </Group>
-
-                {navCollapsed && (
-                  <Button
-                    variant="light"
-                    size="xs"
-                    leftSection={<IconLayoutSidebarLeftExpand size={14} />}
-                    onClick={() => setNavCollapsed(false)}
-                    visibleFrom="sm"
-                  >
-                    Tampilkan menu
-                  </Button>
-                )}
               </Group>
 
               <Divider />
