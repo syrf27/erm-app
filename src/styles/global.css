@@ -92,14 +92,33 @@ body {
 }
 
 .risk-reference-nav-item {
-  display: block;
+  position: relative;
+  display: flex;
+  align-items: center;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 12px 8px 16px;
   border-radius: 8px;
   color: var(--mantine-color-text);
   font-size: var(--mantine-font-size-sm);
   text-align: left;
   transition: background-color 150ms ease, color 150ms ease;
+}
+
+.risk-reference-nav-item::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--mantine-color-blue-filled);
+  transform: translateY(-50%) scaleY(0);
+  transition: transform 150ms ease;
+}
+
+.risk-reference-nav-item--active::before {
+  transform: translateY(-50%) scaleY(1);
 }
 
 .risk-reference-nav-item:hover {

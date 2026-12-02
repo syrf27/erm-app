@@ -61,7 +61,7 @@ import {
   IconChevronRight,
   IconX,
   IconSchool,
-  IconListCheck,
+  IconBulb,
 } from "@tabler/icons-react";
 import { Breadcrumb } from "../breadcrumb";
 import { YearProvider, useYear } from "@/lib/year-context";
@@ -101,7 +101,7 @@ const menuItems: MenuItem[] = [
   },
   {
     label: "Insight Risiko",
-    icon: <IconListCheck size={18} />,
+    icon: <IconBulb size={18} />,
     href: "/briefing-pimpinan",
   },
   {

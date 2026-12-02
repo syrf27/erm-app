@@ -23,10 +23,23 @@ import {
   Text,
   Select,
   ScrollArea,
+  Alert,
+  Box,
+  Divider,
+  SimpleGrid,
+  Tooltip,
 } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
-import { IconEdit, IconTrash, IconPlus, IconCheck, IconX } from "@tabler/icons-react";
+import {
+  IconEdit,
+  IconTrash,
+  IconPlus,
+  IconCheck,
+  IconAlertTriangle,
+  IconDatabase,
+  IconRefresh,
+} from "@tabler/icons-react";
 import { Pagination } from "@/components/pagination";
 
 interface FieldConfig {
@@ -37,6 +50,7 @@ interface FieldConfig {
   relationResource?: string;
   relationField?: string;
   relationLabelField?: string;
+  options?: { value: string; label: string }[];
   defaultValue?: string | number;
 }
 
@@ -125,7 +139,18 @@ const fieldConfigs: Record<string, FieldConfig[]> = {
     { key: "nama", label: "Level Risiko", type: "text", required: true },
     { key: "rentang", label: "Rentang Besaran Risiko", type: "text" },
     { key: "tindakan", label: "Tindakan", type: "text" },
-    { key: "warna", label: "Ket. Warna", type: "text" },
+    {
+      key: "warna",
+      label: "Warna",
+      type: "select",
+      options: [
+        { value: "Biru", label: "Biru" },
+        { value: "Hijau", label: "Hijau" },
+        { value: "Kuning", label: "Kuning" },
+        { value: "Jingga", label: "Jingga" },
+        { value: "Merah", label: "Merah" },
+      ],
+    },
   ],
   "opsi-penanganan": [
     { key: "nama", label: "Nama", type: "text", required: true },
@@ -264,7 +289,18 @@ export function CrudTable({ resource }: CrudTableProps) {
         {
           onSuccess: async () => {
             await tableQuery.refetch();
+            notifications.show({
+              color: "green",
+              message: `${label} berhasil diperbarui.`,
+            });
             close();
+          },
+          onError: () => {
+            notifications.show({
+              color: "red",
+              title: "Gagal menyimpan",
+              message: `Perubahan ${label.toLocaleLowerCase("id")} tidak tersimpan. Coba lagi.`,
+            });
           },
         },
       );
@@ -275,7 +311,18 @@ export function CrudTable({ resource }: CrudTableProps) {
           onSuccess: async () => {
             setCurrentPage(1);
             await tableQuery.refetch();
+            notifications.show({
+              color: "green",
+              message: `${label} berhasil ditambahkan.`,
+            });
             close();
+          },
+          onError: () => {
+            notifications.show({
+              color: "red",
+              title: "Gagal menyimpan",
+              message: `${label} belum dapat ditambahkan. Coba lagi.`,
+            });
           },
         },
       );
@@ -289,9 +336,18 @@ export function CrudTable({ resource }: CrudTableProps) {
       {
         onSuccess: async () => {
           await tableQuery.refetch();
+          notifications.show({
+            color: "green",
+            message: `${label} berhasil dihapus.`,
+          });
           setDeleteTarget(null);
         },
         onError: () => {
+          notifications.show({
+            color: "red",
+            title: "Gagal menghapus",
+            message: `${label} tidak dapat dihapus. Coba lagi.`,
+          });
           setDeleteTarget(null);
         },
       },
@@ -308,14 +364,35 @@ export function CrudTable({ resource }: CrudTableProps) {
 
   return (
     <Stack>
-      <Group justify="space-between">
-        <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
-          Tambah {label}
-        </Button>
+      <Group justify="space-between" align="center">
+        <Group gap="sm" align="center">
+          <Button leftSection={<IconPlus size={16} />} onClick={openCreate}>
+            Tambah {label}
+          </Button>
+          <Text size="sm" c="dimmed">
+            {isLoading ? "Memuat data..." : `${total} data`}
+          </Text>
+        </Group>
+        <Tooltip label="Muat ulang data">
+          <ActionIcon
+            variant="default"
+            aria-label="Muat ulang data"
+            loading={isLoading}
+            onClick={() => tableQuery.refetch()}
+          >
+            <IconRefresh size={16} />
+          </ActionIcon>
+        </Tooltip>
       </Group>
 
       <ScrollArea type="auto">
-        <Table striped highlightOnHover withTableBorder miw={Math.max(520, fields.length * 180 + 120)}>
+        <Table
+          striped
+          highlightOnHover
+          withTableBorder
+          verticalSpacing="sm"
+          miw={Math.max(520, fields.length * 180 + 120)}
+        >
           <Table.Thead>
             <Table.Tr>
               {fields.map((f) => (
@@ -327,16 +404,59 @@ export function CrudTable({ resource }: CrudTableProps) {
           <Table.Tbody>
             {isLoading ? (
               <Table.Tr>
-                <Table.Td colSpan={fields.length + 1} ta="center">
-                  <Loader size="sm" />
+                <Table.Td colSpan={fields.length + 1}>
+                  <Group justify="center" gap="xs" py="md" c="dimmed">
+                    <Loader size="sm" />
+                    <Text size="sm">Memuat data...</Text>
+                  </Group>
+                </Table.Td>
+              </Table.Tr>
+            ) : tableQuery?.isError ? (
+              <Table.Tr>
+                <Table.Td colSpan={fields.length + 1}>
+                  <Alert
+                    color="red"
+                    variant="light"
+                    title="Gagal memuat data"
+                    icon={<IconAlertTriangle size={18} />}
+                  >
+                    <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+                      <Text size="sm">
+                        Terjadi kesalahan saat mengambil data {label.toLocaleLowerCase("id")}.
+                      </Text>
+                      <Button
+                        size="xs"
+                        variant="light"
+                        color="red"
+                        leftSection={<IconRefresh size={14} />}
+                        onClick={() => tableQuery.refetch()}
+                      >
+                        Coba lagi
+                      </Button>
+                    </Group>
+                  </Alert>
                 </Table.Td>
               </Table.Tr>
             ) : data.length === 0 ? (
               <Table.Tr>
                 <Table.Td colSpan={fields.length + 1}>
-                  <Group justify="center" c="dimmed" py="md">
-                    Belum ada data
-                  </Group>
+                  <Stack align="center" gap="xs" py="lg">
+                    <IconDatabase size={28} color="var(--mantine-color-dimmed)" />
+                    <Text size="sm" fw={600}>
+                      Belum ada data {label.toLocaleLowerCase("id")}
+                    </Text>
+                    <Text size="xs" c="dimmed" ta="center" maw={360}>
+                      Tambahkan data pertama agar dapat dipakai pada proses manajemen risiko.
+                    </Text>
+                    <Button
+                      size="xs"
+                      variant="light"
+                      leftSection={<IconPlus size={14} />}
+                      onClick={openCreate}
+                    >
+                      Tambah {label}
+                    </Button>
+                  </Stack>
                 </Table.Td>
               </Table.Tr>
             ) : (
@@ -365,7 +485,10 @@ export function CrudTable({ resource }: CrudTableProps) {
                           <span>{item[f.key]}</span>
                         </Group>
                       ) : f.type === "select" ? (
-                        getRelationLabel(item, f)
+                        f.relationField
+                          ? getRelationLabel(item, f)
+                          : f.options?.find((option) => option.value === String(item[f.key] ?? ""))?.label ??
+                            String(item[f.key] ?? "")
                       ) : (
                         String(item[f.key] ?? "")
                       )}
@@ -373,20 +496,26 @@ export function CrudTable({ resource }: CrudTableProps) {
                   ))}
                   <Table.Td>
                     <Group gap="xs">
-                      <ActionIcon
-                        variant="light"
-                        color="blue"
-                        onClick={() => openEdit(item)}
-                      >
-                        <IconEdit size={16} />
-                      </ActionIcon>
-                      <ActionIcon
-                        variant="light"
-                        color="red"
-                        onClick={() => setDeleteTarget(item)}
-                      >
-                        <IconTrash size={16} />
-                      </ActionIcon>
+                      <Tooltip label={`Edit ${label}`}>
+                        <ActionIcon
+                          variant="light"
+                          color="blue"
+                          aria-label={`Edit ${label}`}
+                          onClick={() => openEdit(item)}
+                        >
+                          <IconEdit size={16} />
+                        </ActionIcon>
+                      </Tooltip>
+                      <Tooltip label={`Hapus ${label}`}>
+                        <ActionIcon
+                          variant="light"
+                          color="red"
+                          aria-label={`Hapus ${label}`}
+                          onClick={() => setDeleteTarget(item)}
+                        >
+                          <IconTrash size={16} />
+                        </ActionIcon>
+                      </Tooltip>
                     </Group>
                   </Table.Td>
                 </Table.Tr>
@@ -423,23 +552,31 @@ export function CrudTable({ resource }: CrudTableProps) {
       <Modal
         opened={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
-        title="Konfirmasi Hapus"
+        title={`Hapus ${label}?`}
+        centered
+        closeOnClickOutside={!isDeleting}
       >
-        <Stack>
+        <Stack gap="md">
+          <Alert color="red" variant="light" icon={<IconAlertTriangle size={18} />}>
+            Data yang dihapus tidak dapat dikembalikan.
+          </Alert>
           <Text size="sm">
-            Apakah Anda yakin ingin menghapus <b>{deleteTarget?.nama ?? deleteTarget?.namaIndikator ?? deleteTarget?.id}</b>?
-          </Text>
-          <Text size="sm" c="dimmed">
-            Tindakan ini tidak dapat dibatalkan.
+            Anda akan menghapus{" "}
+            <b>{deleteTarget?.nama ?? deleteTarget?.namaIndikator ?? deleteTarget?.id}</b>.
           </Text>
           <Group justify="flex-end">
-            <Button variant="default" onClick={() => setDeleteTarget(null)}>
+            <Button
+              variant="default"
+              onClick={() => setDeleteTarget(null)}
+              disabled={isDeleting}
+            >
               Batal
             </Button>
             <Button
               color="red"
               onClick={confirmDelete}
               loading={isDeleting}
+              leftSection={<IconTrash size={16} />}
             >
               Hapus
             </Button>
@@ -492,7 +629,7 @@ function CrudModal({
       if (f.type === "number") {
         data[f.key] = Number(values[f.key]);
       } else if (f.type === "select") {
-        data[f.key] = Number(values[f.key]);
+        data[f.key] = f.relationResource ? Number(values[f.key]) : values[f.key];
       } else {
         data[f.key] = values[f.key];
       }
@@ -505,63 +642,89 @@ function CrudModal({
   }
 
   return (
-    <Modal opened={opened} onClose={onClose} title={title} size="lg">
+    <Modal
+      opened={opened}
+      onClose={onClose}
+      title={title}
+      size="lg"
+      centered
+      closeOnClickOutside={!loading}
+    >
       <form onSubmit={handleSubmit}>
-        <Stack>
-          {fields.map((f) => {
-            if (f.type === "number") {
+        <Stack gap="md">
+          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm">
+            {fields.map((f) => {
+              const fullWidth = f.key === "deskripsi";
+              let control: React.ReactNode;
+
+              if (f.type === "number") {
+                control = (
+                  <NumberInput
+                    label={f.label}
+                    value={values[f.key]}
+                    onChange={(val) => handleChange(f.key, val)}
+                    required={f.required}
+                    placeholder="0"
+                  />
+                );
+              } else if (f.type === "select") {
+                control = (
+                  <Select
+                    label={f.label}
+                    value={values[f.key]}
+                    onChange={(val) => handleChange(f.key, val)}
+                    data={f.options ?? getRelationOptions(f.relationResource)}
+                    required={f.required}
+                    searchable
+                    clearable
+                    placeholder={`Pilih ${f.label.toLocaleLowerCase("id")}`}
+                  />
+                );
+              } else if (f.key === "deskripsi") {
+                control = (
+                  <Textarea
+                    label={f.label}
+                    value={values[f.key]}
+                    onChange={(e) => handleChange(f.key, e.target.value)}
+                    required={f.required}
+                    rows={4}
+                    placeholder={`Tulis ${f.label.toLocaleLowerCase("id")}`}
+                  />
+                );
+              } else {
+                control = (
+                  <TextInput
+                    label={f.label}
+                    value={values[f.key]}
+                    onChange={(e) => handleChange(f.key, e.target.value)}
+                    required={f.required}
+                    placeholder={`Masukkan ${f.label.toLocaleLowerCase("id")}`}
+                  />
+                );
+              }
+
               return (
-                <NumberInput
-                  key={f.key}
-                  label={f.label}
-                  value={values[f.key]}
-                  onChange={(val) => handleChange(f.key, val)}
-                  required={f.required}
-                />
+                <Box key={f.key} style={fullWidth ? { gridColumn: "1 / -1" } : undefined}>
+                  {control}
+                </Box>
               );
-            } else if (f.type === "select") {
-              return (
-                <Select
-                  key={f.key}
-                  label={f.label}
-                  value={values[f.key]}
-                  onChange={(val) => handleChange(f.key, val)}
-                  data={getRelationOptions(f.relationResource)}
-                  required={f.required}
-                  searchable
-                  clearable
-                />
-              );
-            } else if (f.key === "deskripsi") {
-              return (
-                <Textarea
-                  key={f.key}
-                  label={f.label}
-                  value={values[f.key]}
-                  onChange={(e) => handleChange(f.key, e.target.value)}
-                  required={f.required}
-                  rows={3}
-                />
-              );
-            } else {
-              return (
-                <TextInput
-                  key={f.key}
-                  label={f.label}
-                  value={values[f.key]}
-                  onChange={(e) => handleChange(f.key, e.target.value)}
-                  required={f.required}
-                />
-              );
-            }
-          })}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>
-              Batal
-            </Button>
-            <Button type="submit" loading={loading}>
-              Simpan
-            </Button>
+            })}
+          </SimpleGrid>
+
+          <Divider />
+
+          <Group justify="space-between" align="center" gap="sm">
+            <Text size="xs" c="dimmed">
+              Kolom bertanda * wajib diisi.
+            </Text>
+            <Group gap="sm">
+              <Button variant="default" onClick={onClose} disabled={loading}>
+                Batal
+              </Button>
+              <Button type="submit" loading={loading} leftSection={<IconCheck size={16} />}>
+                {editingItem ? "Simpan Perubahan" : "Simpan"}
+              </Button>
+            </Group>
           </Group>
         </Stack>
       </form>
