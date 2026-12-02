@@ -82,13 +82,23 @@ body {
   min-width: 0;
 }
 
+.risk-reference-layout--collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .risk-reference-nav,
 .risk-reference-content {
   min-width: 0;
 }
 
+.risk-reference-nav {
+  position: sticky;
+  top: 88px;
+  align-self: start;
+}
+
 .risk-reference-nav-scroll {
-  max-height: min(70vh, 640px);
+  max-height: min(640px, calc(100dvh - 260px));
 }
 
 .risk-reference-nav-item {
@@ -98,6 +108,7 @@ body {
   width: 100%;
   padding: 8px 12px 8px 16px;
   border-radius: 8px;
+  background: transparent;
   color: var(--mantine-color-text);
   font-size: var(--mantine-font-size-sm);
   text-align: left;
@@ -117,20 +128,21 @@ body {
   transition: transform 150ms ease;
 }
 
-.risk-reference-nav-item--active::before {
+.risk-reference-nav .risk-reference-nav-item--active::before {
   transform: translateY(-50%) scaleY(1);
 }
 
-.risk-reference-nav-item:hover {
+.risk-reference-nav .risk-reference-nav-item:hover {
   background: var(--mantine-color-default-hover);
 }
 
-.risk-reference-nav-item:focus-visible {
+.risk-reference-nav .risk-reference-nav-item:focus-visible {
   outline: 2px solid var(--mantine-color-blue-filled);
   outline-offset: -2px;
 }
 
-.risk-reference-nav-item--active {
+.risk-reference-nav .risk-reference-nav-item--active,
+.risk-reference-nav .risk-reference-nav-item--active:hover {
   background: var(--mantine-color-blue-light);
   color: var(--mantine-color-blue-light-color);
   font-weight: 600;
