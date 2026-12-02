@@ -188,6 +188,16 @@ const fieldConfigs: Record<string, FieldConfig[]> = {
   ],
 };
 
+function getColumnWidth(field: FieldConfig) {
+  if (field.key === "deskripsi") return 240;
+  if (field.key === "kode") return 100;
+  if (field.key === "tahun") return 90;
+  if (field.key === "warna") return 110;
+  if (field.type === "number") return 110;
+  if (field.type === "select") return 170;
+  return 180;
+}
+
 export function CrudTable({ resource }: CrudTableProps) {
   const [opened, { open, close }] = useDisclosure(false);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -390,14 +400,28 @@ export function CrudTable({ resource }: CrudTableProps) {
           striped
           highlightOnHover
           withTableBorder
-          verticalSpacing="sm"
-          miw={Math.max(520, fields.length * 180 + 120)}
-          style={{ whiteSpace: "nowrap" }}
+          verticalSpacing="xs"
+          style={{
+            tableLayout: "fixed",
+            width: "100%",
+            minWidth: fields.reduce((total, field) => total + getColumnWidth(field), 0) + 120,
+            whiteSpace: "nowrap",
+          }}
         >
           <Table.Thead>
             <Table.Tr>
               {fields.map((f) => (
-                <Table.Th key={f.key}>{f.label}</Table.Th>
+                <Table.Th
+                  key={f.key}
+                  title={f.label}
+                  style={{
+                    width: getColumnWidth(f),
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {f.label}
+                </Table.Th>
               ))}
               <Table.Th w={120}>Aksi</Table.Th>
             </Table.Tr>
@@ -464,49 +488,57 @@ export function CrudTable({ resource }: CrudTableProps) {
               data.map((item: any) => (
                 <Table.Tr key={item.id}>
                   {fields.map((f) => {
-                    const content =
-                      f.key === "warna" ? (
-                        <Group gap="xs">
-                          <span
-                            style={{
-                              display: "inline-block",
-                              width: 14,
-                              height: 14,
-                              borderRadius: "50%",
-                              backgroundColor:
-                                item[f.key] === "Biru" || item[f.key] === "blue" ? "#228be6" :
-                                item[f.key] === "Hijau" || item[f.key] === "green" ? "#40c057" :
-                                item[f.key] === "Kuning" || item[f.key] === "yellow" ? "#fab005" :
-                                item[f.key] === "Jingga" || item[f.key] === "orange" ? "#fd7e14" :
-                                item[f.key] === "Merah" || item[f.key] === "red" ? "#fa5252" :
-                                item[f.key] || "#ccc",
-                              border: "1px solid rgba(0, 0, 0, 0.15)",
-                            }}
-                          />
-                          <span>{item[f.key]}</span>
-                        </Group>
-                      ) : f.type === "select" ? (
-                        f.relationField
+                    const text =
+                      f.type === "select"
+                        ? f.relationField
                           ? getRelationLabel(item, f)
                           : f.options?.find((option) => option.value === String(item[f.key] ?? ""))?.label ??
                             String(item[f.key] ?? "")
-                      ) : (
-                        String(item[f.key] ?? "")
-                      );
+                        : String(item[f.key] ?? "");
 
                     return (
-                      <Table.Td
-                        key={f.key}
-                        style={
-                          f.key === "deskripsi"
-                            ? { whiteSpace: "normal", minWidth: 240 }
-                            : undefined
-                        }
-                      >
-                        {f.key === "deskripsi" ? (
-                          <div style={{ maxWidth: 360 }}>{content}</div>
+                      <Table.Td key={f.key}>
+                        {f.key === "warna" ? (
+                          <Group gap="xs" wrap="nowrap" title={text}>
+                            <span
+                              style={{
+                                display: "inline-block",
+                                flexShrink: 0,
+                                width: 14,
+                                height: 14,
+                                borderRadius: "50%",
+                                backgroundColor:
+                                  item[f.key] === "Biru" || item[f.key] === "blue" ? "#228be6" :
+                                  item[f.key] === "Hijau" || item[f.key] === "green" ? "#40c057" :
+                                  item[f.key] === "Kuning" || item[f.key] === "yellow" ? "#fab005" :
+                                  item[f.key] === "Jingga" || item[f.key] === "orange" ? "#fd7e14" :
+                                  item[f.key] === "Merah" || item[f.key] === "red" ? "#fa5252" :
+                                  item[f.key] || "#ccc",
+                                border: "1px solid rgba(0, 0, 0, 0.15)",
+                              }}
+                            />
+                            <span
+                              style={{
+                                overflow: "hidden",
+                                textOverflow: "ellipsis",
+                                whiteSpace: "nowrap",
+                              }}
+                            >
+                              {item[f.key]}
+                            </span>
+                          </Group>
                         ) : (
-                          content
+                          <span
+                            title={text}
+                            style={{
+                              display: "block",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {text}
+                          </span>
                         )}
                       </Table.Td>
                     );
