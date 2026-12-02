@@ -22,7 +22,6 @@ interface Props {
   onBack: () => void;
 }
 
-const BAR_COUNT = 29;
 const LABELS: Record<Phase, { title: string; detail: string }> = {
   requesting: { title: "Menyiapkan mikrofon", detail: "Izinkan akses mikrofon di browser untuk mulai berbicara." },
   recording: { title: "Riska mendengarkan", detail: "Ceritakan pertanyaanmu, lalu tekan Selesai bicara." },
@@ -32,8 +31,8 @@ const LABELS: Record<Phase, { title: string; detail: string }> = {
   ready: { title: "Siap berbicara", detail: "Tekan mikrofon untuk bertanya lagi." },
 };
 
-function LiveWaveform({ stream, phase }: { stream: MediaStream | null; phase: Phase }) {
-  const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
+function VoiceSphere({ stream, phase }: { stream: MediaStream | null; phase: Phase }) {
+  const sceneRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (phase !== "recording" || !stream || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -51,22 +50,25 @@ function LiveWaveform({ stream, phase }: { stream: MediaStream | null; phase: Ph
       return;
     }
     if (!context) return;
-    analyser.fftSize = 256;
-    analyser.smoothingTimeConstant = 0.78;
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.82;
     source.connect(analyser);
-    const samples = new Uint8Array(analyser.frequencyBinCount);
+    const samples = new Uint8Array(analyser.fftSize);
+    const scene = sceneRef.current;
     let frame = 0;
     let active = true;
     const draw = () => {
       if (!active) return;
-      analyser.getByteFrequencyData(samples);
-      const bars = barRefs.current;
-      for (let i = 0; i < bars.length; i++) {
-        const index = Math.min(samples.length - 1, Math.floor((i / bars.length) * 60) + 2);
-        const mirror = 1 - Math.abs(i - (bars.length - 1) / 2) / (bars.length / 2);
-        const height = Math.max(7, Math.min(88, 7 + samples[index] * 0.44 * (0.55 + mirror * 0.45)));
-        if (bars[i]) bars[i]!.style.height = `${height}px`;
+      analyser.getByteTimeDomainData(samples);
+      let power = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const sample = (samples[i] - 128) / 128;
+        power += sample * sample;
       }
+      const level = Math.min(1, Math.sqrt(power / samples.length) * 7);
+      scene?.style.setProperty("--voice-scale", String(1 + level * 0.11));
+      scene?.style.setProperty("--voice-halo", String(0.2 + level * 0.48));
+      scene?.style.setProperty("--voice-ring", String(1 + level * 0.08));
       frame = window.requestAnimationFrame(draw);
     };
     void context.resume().catch(() => {});
@@ -77,19 +79,23 @@ function LiveWaveform({ stream, phase }: { stream: MediaStream | null; phase: Ph
       source.disconnect();
       analyser.disconnect();
       void context.close();
+      scene?.style.removeProperty("--voice-scale");
+      scene?.style.removeProperty("--voice-halo");
+      scene?.style.removeProperty("--voice-ring");
     };
   }, [phase, stream]);
 
   return (
-    <div className={`${styles.waveform} ${phase === "speaking" ? styles.speaking : ""} ${phase === "thinking" || phase === "transcribing" ? styles.processing : ""}`} aria-hidden="true">
-      {Array.from({ length: BAR_COUNT }, (_, index) => (
-        <span
-          key={index}
-          ref={(element) => { barRefs.current[index] = element; }}
-          className={styles.bar}
-          style={{ animationDelay: `${(index % 7) * -0.13}s` }}
-        />
-      ))}
+    <div ref={sceneRef} className={`${styles.sphereScene} ${styles[phase]}`} aria-hidden="true">
+      <div className={styles.halo} />
+      <div className={styles.orbitOuter} />
+      <div className={styles.orbitInner} />
+      <div className={styles.sphere}>
+        <div className={styles.sphereSurface} />
+        <div className={styles.sphereBand} />
+        <div className={styles.sphereHighlight} />
+      </div>
+      <div className={styles.orbitPoint} />
     </div>
   );
 }
@@ -110,9 +116,7 @@ export function TutorVoiceStage({ phase, stream, question, answer, error, canSpe
       </div>
 
       <div className={styles.main}>
-        <div className={`${styles.voiceMark} ${active ? styles.listening : ""} ${phase === "speaking" ? styles.talking : ""}`} aria-hidden="true">
-          <LiveWaveform stream={stream} phase={phase} />
-        </div>
+        <VoiceSphere stream={stream} phase={phase} />
         <div className={styles.stateText} aria-live="polite" aria-atomic="true">
           <Text fw={700} size="lg">{LABELS[phase].title}</Text>
           <Text size="sm" c="dimmed">{LABELS[phase].detail}</Text>
