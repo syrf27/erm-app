@@ -143,6 +143,12 @@ async function main() {
   const proses = await prisma.prosesBisnis.findFirst({ where: { nama: "Pelaksanaan dan evaluasi program pembelajaran", kegiatanId: kegiatan.id } }) ?? await prisma.prosesBisnis.create({
     data: { nama: "Pelaksanaan dan evaluasi program pembelajaran", kegiatanId: kegiatan.id },
   });
+  const currentAppetite = await prisma.seleraRisikoGlobal.findFirst({ orderBy: { id: "desc" } });
+  if (currentAppetite) {
+    await prisma.seleraRisikoGlobal.update({ where: { id: currentAppetite.id }, data: { nilai: 11 } });
+  } else {
+    await prisma.seleraRisikoGlobal.create({ data: { nilai: 11 } });
+  }
 
   // The demo deployment should be repeatable without accumulating duplicate risks.
   await prisma.$executeRawUnsafe(
