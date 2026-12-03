@@ -1,7 +1,8 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
+import { useLogin } from "@refinedev/core";
 import {
   Alert,
   Button,
@@ -9,15 +10,18 @@ import {
   Group,
   Image,
   Paper,
+  PasswordInput,
   Stack,
   Text,
+  TextInput,
   Title,
 } from "@mantine/core";
-import { IconAlertCircle, IconBrandGoogle, IconBuildingBank } from "@tabler/icons-react";
+import { IconAlertCircle, IconBrandGoogle, IconBuildingBank, IconLock, IconUser } from "@tabler/icons-react";
 
 interface GojagsLoginPageProps {
   authBaseUrl: string;
   clientId?: string;
+  demoLoginEnabled?: boolean;
 }
 
 function buildSsoUrl(authBaseUrl: string, realm: "sso" | "google", clientId?: string) {
@@ -30,12 +34,23 @@ function buildSsoUrl(authBaseUrl: string, realm: "sso" | "google", clientId?: st
   return url.toString();
 }
 
-function LoginContent({ authBaseUrl, clientId }: GojagsLoginPageProps) {
+function LoginContent({ authBaseUrl, clientId, demoLoginEnabled = false }: GojagsLoginPageProps) {
   const searchParams = useSearchParams();
+  const { mutate: login, isPending: isLoggingIn } = useLogin();
+  const [demoUsername, setDemoUsername] = useState("");
+  const [demoPassword, setDemoPassword] = useState("");
+  const [demoError, setDemoError] = useState<string | null>(null);
   const error = searchParams.get("error");
   const reason = searchParams.get("reason");
   const handleSsoLogin = (realm: "sso" | "google") => {
     window.location.href = buildSsoUrl(authBaseUrl, realm, clientId);
+  };
+  const handleDemoLogin = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setDemoError(null);
+    login({ username: demoUsername, password: demoPassword }, {
+      onError: (loginError: any) => setDemoError(loginError?.message || "Username atau password salah."),
+    });
   };
 
   return (
@@ -77,29 +92,45 @@ function LoginContent({ authBaseUrl, clientId }: GojagsLoginPageProps) {
               </Alert>
             )}
 
-            <Stack gap="sm">
-              <Button
-                fullWidth
-                size="lg"
-                radius="md"
-                leftSection={<IconBuildingBank size={19} />}
-                onClick={() => handleSsoLogin("sso")}
-                styles={{ root: { height: 54, fontWeight: 650, boxShadow: "0 8px 20px rgba(25, 118, 210, .18)" } }}
-              >
-                Masuk dengan akun BPS
-              </Button>
-              <Button
-                fullWidth
-                size="md"
-                radius="md"
-                variant="default"
-                leftSection={<IconBrandGoogle size={18} />}
-                onClick={() => handleSsoLogin("google")}
-                styles={{ root: { height: 50, fontWeight: 600, borderColor: "#d9e1eb" } }}
-              >
-                Masuk dengan akun Google
-              </Button>
-            </Stack>
+            {!demoLoginEnabled ? (
+              <Stack gap="sm">
+                <Button
+                  fullWidth
+                  size="lg"
+                  radius="md"
+                  leftSection={<IconBuildingBank size={19} />}
+                  onClick={() => handleSsoLogin("sso")}
+                  styles={{ root: { height: 54, fontWeight: 650, boxShadow: "0 8px 20px rgba(25, 118, 210, .18)" } }}
+                >
+                  Masuk dengan akun BPS
+                </Button>
+                <Button
+                  fullWidth
+                  size="md"
+                  radius="md"
+                  variant="default"
+                  leftSection={<IconBrandGoogle size={18} />}
+                  onClick={() => handleSsoLogin("google")}
+                  styles={{ root: { height: 50, fontWeight: 600, borderColor: "#d9e1eb" } }}
+                >
+                  Masuk dengan akun Google
+                </Button>
+              </Stack>
+            ) : (
+                <Paper component="form" onSubmit={handleDemoLogin} withBorder p="md" radius="md" mt="sm" bg="gray.0">
+                  <Stack gap="sm">
+                    <div>
+                      <Text fw={700} size="sm">Akses evaluator demo</Text>
+                      <Text size="xs" c="dimmed">Gunakan akun ini untuk mencoba data simulasi.</Text>
+                    </div>
+                    {demoError && <Alert icon={<IconAlertCircle size={16} />} color="red" variant="light" p="xs">{demoError}</Alert>}
+                    <TextInput label="Username" placeholder="admin" leftSection={<IconUser size={16} />} value={demoUsername} onChange={(event) => setDemoUsername(event.currentTarget.value)} autoComplete="username" required />
+                    <PasswordInput label="Password" placeholder="admin123" leftSection={<IconLock size={16} />} value={demoPassword} onChange={(event) => setDemoPassword(event.currentTarget.value)} autoComplete="current-password" required />
+                    <Button type="submit" loading={isLoggingIn} fullWidth variant="light">Masuk ke demo</Button>
+                    <Text size="xs" c="dimmed">Username: <b>admin</b> · Password: <b>admin123</b></Text>
+                  </Stack>
+                </Paper>
+            )}
 
             <Text size="xs" c="dimmed" ta="left">
               Akses aplikasi mengikuti hak akses akun Anda.

@@ -4,9 +4,15 @@ import { verifyPassword } from "@/lib/password-utils";
 
 export async function POST(request: NextRequest) {
   try {
-    const { email, password } = await request.json();
+    const { email, username, password } = await request.json();
+    const demoLoginEnabled = process.env.DEMO_LOGIN_ENABLED === "true";
+    const demoUsername = process.env.DEMO_LOGIN_USERNAME || "admin";
+    const demoEmail = process.env.DEMO_LOGIN_EMAIL || "admin@mr.com";
+    const loginEmail = demoLoginEnabled && typeof username === "string"
+      ? username === demoUsername ? demoEmail : ""
+      : email;
 
-    if (!email || !password) {
+    if (!loginEmail || !password) {
       return NextResponse.json(
         { error: "Email and password are required" },
         { status: 400 }
@@ -14,7 +20,7 @@ export async function POST(request: NextRequest) {
     }
 
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: loginEmail },
       include: {
         role: {
           include: {

@@ -82,11 +82,11 @@ function readStoredProfile(): {
 }
 
 export const authProviderClient: AuthProvider = {
-  login: async ({ email, password }) => {
+  login: async ({ email, username, password }) => {
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, username, password }),
     });
 
     if (!response.ok) {

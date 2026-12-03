@@ -18,6 +18,7 @@ export default async function Login() {
     <GojagsLoginPage
       authBaseUrl={process.env.GOJAGS_AUTH_BASE_URL || process.env.AUTH_BASE_URL || DEFAULT_GOJAGS_AUTH_BASE_URL}
       clientId={process.env.CLIENT_ID_GOJAGS || process.env.GOJAGS_CLIENT_ID}
+      demoLoginEnabled={process.env.DEMO_LOGIN_ENABLED === "true"}
     />
   );
 }
