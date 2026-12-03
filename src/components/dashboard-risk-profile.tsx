@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Box, Group, Paper, Progress, RingProgress, SimpleGrid, Stack, Text } from "@mantine/core";
 
 type Count = { nama: string; count: number };
@@ -29,6 +30,40 @@ function Gauge({ score }: { score: number | null }) {
 
 type Segment = Count & { color: string };
 
+function RiskLevelRing({ segments, total }: {
+  segments: (Segment & { value: number })[];
+  total: number;
+}) {
+  const [activeName, setActiveName] = useState<string | null>(null);
+  const active = segments.find(row => row.nama === activeName && row.count > 0);
+  const share = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 1 }) + "%";
+
+  return (
+    <RingProgress mx="auto" size={246} thickness={30} transitionDuration={180}
+      styles={{ label: { pointerEvents: "none" } }}
+      onPointerLeave={event => { if (event.pointerType === "mouse") setActiveName(null); }}
+      sections={segments.filter(row => row.count > 0).map(row => ({
+        value: row.value,
+        color: row.color,
+        tooltip: `${row.nama}: ${row.count} risiko (${share(row.value)})`,
+        tabIndex: 0,
+        role: "img",
+        "aria-label": `${row.nama}, ${row.count} risiko (${share(row.value)})`,
+        onPointerEnter: () => setActiveName(row.nama),
+        onPointerDown: event => { if (event.pointerType === "touch") event.currentTarget.focus(); },
+        onFocus: () => setActiveName(row.nama),
+        onBlur: () => setActiveName(null),
+        onKeyDown: event => { if (event.key === "Escape") setActiveName(null); },
+      }))}
+      label={<Stack gap={0} ta="center">
+        <Text fw={700} fz={28} lh={1.2}>{active?.count ?? total}</Text>
+        <Text size="sm">{active?.nama ?? "Total risiko"}</Text>
+        {active && <Text size="xs" c="dimmed">{share(active.value)}</Text>}
+      </Stack>}
+    />
+  );
+}
+
 function Composition({ title, rows, caption, chart }: {
   title: string; rows: Segment[]; caption: string; chart: "ring" | "bar";
 }) {
@@ -42,8 +77,7 @@ function Composition({ title, rows, caption, chart }: {
       {total === 0 ? <Text size="sm" c="dimmed">Belum ada data pada periode ini.</Text> : (
         <Stack gap="sm">
           {chart === "ring" ? (
-            <RingProgress mx="auto" size={116} thickness={13} sections={segments}
-              label={<Text ta="center" fw={700}>{total}<Text component="span" display="block" size="xs" c="dimmed">risiko</Text></Text>} />
+            <RiskLevelRing segments={segments} total={total} />
           ) : (
             <>
               <Text size="sm"><Text span fw={700}>{total}</Text> evaluasi</Text>
@@ -52,7 +86,7 @@ function Composition({ title, rows, caption, chart }: {
               </Progress.Root>
             </>
           )}
-          {segments.map(row => (
+          {chart === "bar" && segments.map(row => (
             <Group key={row.nama} justify="space-between" wrap="nowrap" gap="xs">
               <Group gap={7} wrap="nowrap">
                 <Box aria-hidden style={{ backgroundColor: row.color, width: 9, height: 9, borderRadius: 2, flexShrink: 0 }} />
