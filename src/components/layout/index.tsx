@@ -60,7 +60,6 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconX,
-  IconSchool,
   IconBulb,
   IconRobot,
 } from "@tabler/icons-react";
@@ -154,11 +153,6 @@ const menuItems: MenuItem[] = [
     icon: <IconFolders size={18} />,
     href: "/repositori",
     dataTour: "nav-repositori",
-  },
-  {
-    label: "Akademi Risiko",
-    icon: <IconSchool size={18} />,
-    href: "/akademi-risiko",
   },
   {
     label: "AI Tutor",
