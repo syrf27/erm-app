@@ -71,7 +71,7 @@ function LoginContent({ authBaseUrl, clientId, demoLoginEnabled = false }: Gojag
         <Paper className="login-content" p={0} bg="transparent">
           <Stack gap="xl">
             <Stack gap={8}>
-              <Group gap="sm" mb="sm">
+              <Group gap="sm" mb="sm" style={{ display: "none" }} aria-hidden="true">
                 <Image src="/bps-logo.svg" alt="BPS" w={48} h={48} fit="contain" />
                 <Image src="/corpu.png" alt="BPS Corporate University" w={48} h={48} fit="contain" />
               </Group>
