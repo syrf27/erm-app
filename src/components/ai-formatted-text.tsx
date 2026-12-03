@@ -44,8 +44,33 @@ export function AiFormattedText({ text }: { text: string }) {
       const headers = cells(line);
       index += 2;
       const rows: string[][] = [];
-      while (index < lines.length && lines[index].trim().startsWith("|")) rows.push(cells(lines[index++]));
-      blocks.push(<ScrollArea key={blocks.length} type="auto"><Table striped withTableBorder miw={520} verticalSpacing="xs"><Table.Thead><Table.Tr>{headers.map((header, cellIndex) => <Table.Th key={cellIndex}>{inline(header)}</Table.Th>)}</Table.Tr></Table.Thead><Table.Tbody>{rows.map((row, rowIndex) => <Table.Tr key={rowIndex}>{headers.map((_, cellIndex) => <Table.Td key={cellIndex} style={{ whiteSpace: "pre-line", verticalAlign: "top" }}>{inline((row[cellIndex] || "").replace(/\s*•\s*/g, "\n• "))}</Table.Td>)}</Table.Tr>)}</Table.Tbody></Table></ScrollArea>);
+      while (index < lines.length && lines[index].trim().startsWith("|")) {
+        const row = cells(lines[index++]);
+        // Some model responses emit a one-cell table row and put its
+        // explanation on the following plain-text lines. Keep that content
+        // in the explanation column instead of rendering it below the table.
+        if (row.length < headers.length) {
+          const continuation: string[] = [];
+          while (index < lines.length) {
+            const next = lines[index].trim();
+            if (!next) { index++; continue; }
+            if (next.startsWith("|") || /^#{1,6}\s/.test(next) || /^\*\*[^*]+\*\*$/.test(next)) break;
+            continuation.push(next);
+            index++;
+          }
+          while (row.length < headers.length) row.push("");
+          row[headers.length - 1] = continuation.join("\n");
+        }
+        rows.push(row);
+      }
+      blocks.push(
+        <ScrollArea key={blocks.length} type="auto">
+          <Table striped withTableBorder miw={520} verticalSpacing="xs" style={{ width: "100%", tableLayout: "fixed" }}>
+            <Table.Thead><Table.Tr>{headers.map((header, cellIndex) => <Table.Th key={cellIndex} style={cellIndex === 0 ? { width: "28%" } : undefined}>{inline(header)}</Table.Th>)}</Table.Tr></Table.Thead>
+            <Table.Tbody>{rows.map((row, rowIndex) => <Table.Tr key={rowIndex}>{headers.map((_, cellIndex) => <Table.Td key={cellIndex} style={{ whiteSpace: "pre-line", verticalAlign: "top", lineHeight: 1.55 }}>{inline((row[cellIndex] || "").replace(/\s*•\s*/g, "\n• "))}</Table.Td>)}</Table.Tr>)}</Table.Tbody>
+          </Table>
+        </ScrollArea>,
+      );
       continue;
     }
     if (/^#{1,6}\s/.test(line) || /^\*\*[^*]+\*\*$/.test(line)) {
