@@ -62,7 +62,7 @@ const risks = [
     output: "Laporan uji kapasitas dan prosedur pemulihan",
     target: "31 Oktober 2026",
     owner: "PTIP",
-    monitoring: { status: "FINAL", output: "Laporan uji kapasitas platform", time: "20 Oktober 2026", execution: "SELESAI" },
+    monitoring: { status: "FINAL", output: "Laporan uji kapasitas platform", time: "20 Oktober 2026", execution: "SELESAI", score: 8, residualAcuan: 10 },
   },
   {
     risiko: "Interpretasi literatur kebijakan pembelajaran tidak tepat",
@@ -133,26 +133,21 @@ async function main() {
   const sumber = await prisma.sumberRisiko.findFirstOrThrow({ where: { nama: "Internal" } });
   const kategori = await prisma.kategoriRisiko.findFirstOrThrow({ where: { nama: "Gangguan Terhadap Layanan Organisasi" } });
   const area = await prisma.areaDampak.findFirstOrThrow({ where: { kode: "D05" } });
-  const sasaran = await prisma.sasaran.create({
-    data: {
-      nama: "Terwujudnya Pengembangan Kompetensi Aparatur, Kebijakan, dan Inovasi Pembelajaran",
-      unitKerjaId: unit.id,
-    },
+  const sasaranName = "Terwujudnya Pengembangan Kompetensi Aparatur, Kebijakan, dan Inovasi Pembelajaran";
+  const sasaran = await prisma.sasaran.findFirst({ where: { nama: sasaranName, unitKerjaId: unit.id } }) ?? await prisma.sasaran.create({
+    data: { nama: sasaranName, unitKerjaId: unit.id },
   });
-  const kegiatan = await prisma.kegiatan.create({
+  const kegiatan = await prisma.kegiatan.findFirst({ where: { nama: "Pengelolaan program pengembangan kompetensi", unitKerjaId: unit.id, sasaranId: sasaran.id } }) ?? await prisma.kegiatan.create({
     data: { nama: "Pengelolaan program pengembangan kompetensi", unitKerjaId: unit.id, sasaranId: sasaran.id },
   });
-  const proses = await prisma.prosesBisnis.create({
+  const proses = await prisma.prosesBisnis.findFirst({ where: { nama: "Pelaksanaan dan evaluasi program pembelajaran", kegiatanId: kegiatan.id } }) ?? await prisma.prosesBisnis.create({
     data: { nama: "Pelaksanaan dan evaluasi program pembelajaran", kegiatanId: kegiatan.id },
   });
 
   // The demo deployment should be repeatable without accumulating duplicate risks.
-  await prisma.pemantauanDokumen.deleteMany();
-  await prisma.pemantauanRisiko.deleteMany();
-  await prisma.rencanaPenanganan.deleteMany();
-  await prisma.evaluasiRisiko.deleteMany();
-  await prisma.analisisRisiko.deleteMany();
-  await prisma.identifikasiRisiko.deleteMany();
+  await prisma.$executeRawUnsafe(
+    'TRUNCATE TABLE "PemantauanDokumen", "PemantauanRisiko", "RencanaPenanganan", "EvaluasiRisiko", "AnalisisRisiko", "IdentifikasiRisiko" RESTART IDENTITY CASCADE',
+  );
 
   for (const [index, item] of risks.entries()) {
     const risk = await prisma.identifikasiRisiko.create({
@@ -218,6 +213,8 @@ async function main() {
           statusPelaksanaan: item.monitoring.execution,
           realisasiOutput: item.monitoring.output || null,
           realisasiWaktu: item.monitoring.time || null,
+          besaran: "score" in item.monitoring ? item.monitoring.score : null,
+          residualAcuan: "residualAcuan" in item.monitoring ? item.monitoring.residualAcuan : null,
           createdBy: "admin@mr.com",
           submittedBy: item.monitoring.status === "SUBMITTED" ? "admin@mr.com" : null,
           submittedAt: item.monitoring.status === "SUBMITTED" ? new Date() : null,

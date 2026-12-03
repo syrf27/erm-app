@@ -949,6 +949,11 @@ function UniverIdentifikasiSheet({ initialStage, tahunDari, tahunSampai, onReloa
     if (values.length > 1) {
       void Promise.all(computedColumns.map((column) => sheet.getRange(`${columnLetter(column)}2:${columnLetter(column)}${values.length}`).getRangePermission().protect({ name: `Kolom terhitung ${headers[column]}` }))).catch(() => undefined);
     }
+    // Univer may normalize empty values and numeric cells during initialization.
+    // Calculate derived columns first, then capture the actual sheet values as
+    // the clean baseline so freshly loaded rows are not marked as dirty.
+    updateDerivedRows();
+    savedRowsRef.current = (sheet.getRange(`A2:${lastColumn}${sheet.getMaxRows()}`).getValues() as unknown[][]).map(normalizeRow);
     setSheetReady(true);
   }, [loading, rows, data, tahunDari, referenceLists, analisisByRisk, evaluasiByRisk, rencanaByRisk, lastColumn, sasaran.query?.isPending, kegiatan.query?.isPending, prosesBisnis.query?.isPending, jenisRisiko.query?.isPending, sumberRisiko.query?.isPending, kategoriRisiko.query?.isPending, areaDampak.query?.isPending]);
 
