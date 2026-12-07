@@ -102,6 +102,40 @@
 .stageStatus strong { font-size: 12px; }
 .stageStatus[data-alert="true"] { border-color: #ffc078; background: rgba(255, 244, 230, 0.95); color: #7d3900; }
 
+.stageModeSwitch {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.stageModeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 150ms ease;
+}
+
+.stageModeBtn[data-active="true"] {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #ffffff;
+}
+
 .stageTools {
   position: absolute;
   z-index: 4;
