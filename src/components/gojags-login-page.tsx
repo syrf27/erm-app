@@ -1,8 +1,10 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Suspense, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLogin } from "@refinedev/core";
+import { useMediaQuery } from "@mantine/hooks";
 import {
   Alert,
   Button,
@@ -16,7 +18,31 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
-import { IconAlertCircle, IconBrandGoogle, IconBuildingBank, IconLock, IconUser } from "@tabler/icons-react";
+import {
+  IconAlertCircle,
+  IconBrandGoogle,
+  IconBuildingBank,
+  IconLock,
+  IconSparkles,
+  IconUser,
+  IconWaveSine,
+} from "@tabler/icons-react";
+import type { LoginSceneTheme } from "./login-background-scene";
+
+const LoginBackgroundScene = dynamic(() => import("./login-background-scene"), {
+  ssr: false,
+  loading: () => (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 0,
+        background:
+          "radial-gradient(circle at 20% 25%, rgba(56,189,248,0.22), transparent 50%), linear-gradient(145deg, #040914 0%, #0b162c 100%)",
+      }}
+    />
+  ),
+});
 
 interface GojagsLoginPageProps {
   authBaseUrl: string;
@@ -24,7 +50,11 @@ interface GojagsLoginPageProps {
   demoLoginEnabled?: boolean;
 }
 
-function buildSsoUrl(authBaseUrl: string, realm: "sso" | "google", clientId?: string) {
+function buildSsoUrl(
+  authBaseUrl: string,
+  realm: "sso" | "google",
+  clientId?: string
+) {
   const normalizedBaseUrl = authBaseUrl.replace(/\/+$/, "");
   const authUrl = normalizedBaseUrl.endsWith("/auth")
     ? normalizedBaseUrl
@@ -34,58 +64,251 @@ function buildSsoUrl(authBaseUrl: string, realm: "sso" | "google", clientId?: st
   return url.toString();
 }
 
-function LoginContent({ authBaseUrl, clientId, demoLoginEnabled = false }: GojagsLoginPageProps) {
+const THEME_OPTIONS: { id: LoginSceneTheme; label: string }[] = [
+  { id: "constellation", label: "Constellation" },
+  { id: "aurora", label: "Aurora" },
+  { id: "shield", label: "Shield" },
+];
+
+function LoginContent({
+  authBaseUrl,
+  clientId,
+  demoLoginEnabled = false,
+}: GojagsLoginPageProps) {
   const searchParams = useSearchParams();
   const { mutate: login, isPending: isLoggingIn } = useLogin();
+  const reducedMotion =
+    useMediaQuery("(prefers-reduced-motion: reduce)") ?? false;
+
   const [demoUsername, setDemoUsername] = useState("");
   const [demoPassword, setDemoPassword] = useState("");
   const [demoError, setDemoError] = useState<string | null>(null);
+  const [sceneTheme, setSceneTheme] = useState<LoginSceneTheme>("constellation");
+  const [pulseCount, setPulseCount] = useState(0);
+
   const error = searchParams.get("error");
   const reason = searchParams.get("reason");
+
   const handleSsoLogin = (realm: "sso" | "google") => {
     window.location.href = buildSsoUrl(authBaseUrl, realm, clientId);
   };
+
   const handleDemoLogin = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setDemoError(null);
-    login({ username: demoUsername, password: demoPassword }, {
-      onError: (loginError: any) => setDemoError(loginError?.message || "Username atau password salah."),
-    });
+    login(
+      { username: demoUsername, password: demoPassword },
+      {
+        onError: (loginError: unknown) => {
+          const message =
+            loginError instanceof Error
+              ? loginError.message
+              : typeof loginError === "object" &&
+                  loginError !== null &&
+                  "message" in loginError
+                ? String((loginError as { message?: unknown }).message)
+                : "Username atau password salah.";
+          setDemoError(message);
+        },
+      }
+    );
   };
 
   return (
-    <main className="login-page">
+    <main className="login-stage">
       <style>{`
-        * { box-sizing: border-box; }
-        .login-page { min-height: 100svh; display: grid; grid-template-columns: minmax(420px, 44%) minmax(0, 1fr); background: #fff; }
-        .login-panel { display: flex; align-items: center; justify-content: center; padding: clamp(32px, 5vw, 88px); background: #fff; border-right: 1px solid #e4eaf1; }
-        .login-content { width: 100%; max-width: 420px; }
-        .login-art { position: relative; min-height: 100svh; overflow: hidden; display: grid; place-items: center; isolation: isolate; padding: clamp(32px, 4vw, 72px); background: linear-gradient(150deg, #e6edf5 0%, #dce7f2 55%, #eaf1f7 100%); }
-        .login-art::before { content: ""; position: absolute; width: min(54%, 540px); aspect-ratio: 1; background: url("/gojags.png") center / contain no-repeat; opacity: .075; transform: translate(7%, -9%); pointer-events: none; }
-        .login-art img { position: relative; z-index: 1; display: block; width: min(100%, 1050px); height: auto; max-height: min(76svh, 810px); object-fit: contain; object-position: center; filter: drop-shadow(0 25px 35px rgba(27, 48, 73, .14)); }
-        @media (max-width: 900px) { .login-page { grid-template-columns: minmax(360px, 48%) minmax(0, 1fr); } .login-art { padding: 24px; } .login-art::before { width: min(72%, 400px); } }
-        @media (max-width: 760px) { .login-page { grid-template-columns: 1fr; } .login-panel { min-height: 100svh; padding: 32px 24px; border-right: 0; } .login-art { display: none; } }
+        .login-stage {
+          position: relative;
+          min-height: 100svh;
+          display: grid;
+          place-items: center;
+          padding: 24px;
+          overflow: hidden;
+          background: #040914;
+          isolation: isolate;
+        }
+        .login-vignette {
+          position: fixed;
+          inset: 0;
+          z-index: 1;
+          pointer-events: none;
+          background:
+            radial-gradient(circle at 50% 48%, rgba(15, 23, 42, 0.14) 0%, rgba(4, 9, 20, 0.64) 100%);
+        }
+        .login-card-wrap {
+          position: relative;
+          z-index: 2;
+          width: 100%;
+          max-width: 440px;
+          animation: cardFloatIn 560ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .login-card {
+          width: 100%;
+          padding: clamp(28px, 4vw, 40px);
+          border-radius: 26px;
+          background: rgba(12, 20, 38, 0.72);
+          backdrop-filter: blur(22px) saturate(145%);
+          -webkit-backdrop-filter: blur(22px) saturate(145%);
+          border: 1px solid rgba(148, 163, 184, 0.25);
+          box-shadow:
+            0 30px 70px -18px rgba(2, 6, 23, 0.78),
+            inset 0 1px 0 rgba(255, 255, 255, 0.12);
+          color: #f8fafc;
+        }
+        .login-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          width: fit-content;
+          padding: 5px 12px;
+          border-radius: 999px;
+          background: rgba(56, 189, 248, 0.14);
+          border: 1px solid rgba(56, 189, 248, 0.35);
+          color: #7dd3fc;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 0.14em;
+          text-transform: uppercase;
+        }
+        .login-pulse-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 999px;
+          background: #34d399;
+          box-shadow: 0 0 10px #34d399;
+        }
+        .login-hud {
+          position: fixed;
+          right: 20px;
+          bottom: 20px;
+          z-index: 2;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+          padding: 6px 8px;
+          border-radius: 999px;
+          background: rgba(12, 20, 38, 0.74);
+          backdrop-filter: blur(14px);
+          border: 1px solid rgba(148, 163, 184, 0.24);
+          box-shadow: 0 12px 30px rgba(2, 6, 23, 0.45);
+        }
+        .login-hud-btn {
+          border: none;
+          background: transparent;
+          color: #cbd5e1;
+          font-size: 11px;
+          font-weight: 700;
+          padding: 6px 11px;
+          border-radius: 999px;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          transition: all 150ms ease;
+        }
+        .login-hud-btn:hover {
+          color: #ffffff;
+          background: rgba(148, 163, 184, 0.16);
+        }
+        .login-hud-btn[data-active="true"] {
+          background: linear-gradient(135deg, #0284c7, #2563eb);
+          color: #ffffff;
+        }
+        .login-hint {
+          position: fixed;
+          left: 20px;
+          bottom: 24px;
+          z-index: 2;
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 7px 13px;
+          border-radius: 999px;
+          background: rgba(12, 20, 38, 0.62);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(148, 163, 184, 0.18);
+          color: #94a3b8;
+          font-size: 11px;
+          font-weight: 600;
+          pointer-events: none;
+        }
+        @keyframes cardFloatIn {
+          from { opacity: 0; transform: translateY(18px) scale(0.98); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        @media (max-width: 720px) {
+          .login-hint { display: none; }
+          .login-hud {
+            left: 50%;
+            right: auto;
+            transform: translateX(-50%);
+            bottom: 14px;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .login-card-wrap { animation: none; }
+        }
       `}</style>
 
-      <section className="login-panel">
-        <Paper className="login-content" p={0} bg="transparent">
-          <Stack gap="xl">
-            <Stack gap={8}>
-              <Group gap="sm" mb="sm" style={{ display: "none" }} aria-hidden="true">
+      {/* Interactive 3D Three.js Background */}
+      <LoginBackgroundScene
+        theme={sceneTheme}
+        pulseCount={pulseCount}
+        reducedMotion={reducedMotion}
+        onBackgroundInteract={() => setPulseCount((c) => c + 1)}
+      />
+
+      <div className="login-vignette" aria-hidden="true" />
+
+      {/* Centered Frosted Glass Login Card */}
+      <section className="login-card-wrap" aria-label="Formulir masuk GOJAGS Risk">
+        <Paper className="login-card">
+          <Stack gap="lg">
+            <Stack gap={10}>
+              <Group
+                gap="sm"
+                mb="xs"
+                style={{ display: "none" }}
+                aria-hidden="true"
+              >
                 <Image src="/bps-logo.svg" alt="BPS" w={48} h={48} fit="contain" />
-                <Image src="/corpu.png" alt="BPS Corporate University" w={48} h={48} fit="contain" />
+                <Image
+                  src="/corpu.png"
+                  alt="BPS Corporate University"
+                  w={48}
+                  h={48}
+                  fit="contain"
+                />
               </Group>
-              <Text size="md" fw={800} c="blue.7" tt="uppercase" style={{ letterSpacing: 2 }}>
-                GOJAGS Risk
-              </Text>
-              <Title order={1} size={36} fw={700} c="#16283f" style={{ letterSpacing: -1.1 }}>
+
+              <div className="login-eyebrow">
+                <span className="login-pulse-dot" aria-hidden="true" />
+                <span>GOJAGS Risk</span>
+              </div>
+
+              <Title
+                order={1}
+                size={34}
+                fw={800}
+                c="#f8fafc"
+                style={{ letterSpacing: -0.9, lineHeight: 1.12 }}
+              >
                 Selamat datang
               </Title>
-              <Text c="dimmed" size="sm">Masuk dengan akun GOJAGS Anda.</Text>
+              <Text c="#94a3b8" size="sm">
+                Masuk dengan akun GOJAGS Anda untuk mengelola profil risiko
+                organisasi.
+              </Text>
             </Stack>
 
             {(error || reason) && (
-              <Alert icon={<IconAlertCircle size={18} />} color="red" variant="light" radius="md">
+              <Alert
+                icon={<IconAlertCircle size={18} />}
+                color="red"
+                variant="light"
+                radius="md"
+              >
                 {reason === "unauthorized"
                   ? "Sesi Anda berakhir. Silakan masuk kembali."
                   : "Login gagal. Periksa akun Anda atau hubungi administrator."}
@@ -100,7 +323,15 @@ function LoginContent({ authBaseUrl, clientId, demoLoginEnabled = false }: Gojag
                   radius="md"
                   leftSection={<IconBuildingBank size={19} />}
                   onClick={() => handleSsoLogin("sso")}
-                  styles={{ root: { height: 54, fontWeight: 650, boxShadow: "0 8px 20px rgba(25, 118, 210, .18)" } }}
+                  styles={{
+                    root: {
+                      height: 52,
+                      fontWeight: 700,
+                      background:
+                        "linear-gradient(135deg, #0284c7 0%, #2563eb 60%, #4f46e5 100%)",
+                      boxShadow: "0 12px 28px -8px rgba(37, 99, 235, 0.58)",
+                    },
+                  }}
                 >
                   Masuk dengan akun BPS
                 </Button>
@@ -108,40 +339,145 @@ function LoginContent({ authBaseUrl, clientId, demoLoginEnabled = false }: Gojag
                   fullWidth
                   size="md"
                   radius="md"
-                  variant="default"
+                  variant="light"
                   leftSection={<IconBrandGoogle size={18} />}
                   onClick={() => handleSsoLogin("google")}
-                  styles={{ root: { height: 50, fontWeight: 600, borderColor: "#d9e1eb" } }}
+                  styles={{
+                    root: {
+                      height: 48,
+                      fontWeight: 600,
+                      background: "rgba(255, 255, 255, 0.08)",
+                      color: "#f8fafc",
+                      border: "1px solid rgba(148, 163, 184, 0.26)",
+                    },
+                  }}
                 >
                   Masuk dengan akun Google
                 </Button>
               </Stack>
             ) : (
-                <Paper component="form" onSubmit={handleDemoLogin} withBorder p="md" radius="md" mt="sm" bg="gray.0">
-                  <Stack gap="sm">
-                    <div>
-                      <Text fw={700} size="sm">Akses evaluator demo</Text>
-                      <Text size="xs" c="dimmed">Gunakan akun ini untuk mencoba data simulasi.</Text>
-                    </div>
-                    {demoError && <Alert icon={<IconAlertCircle size={16} />} color="red" variant="light" p="xs">{demoError}</Alert>}
-                    <TextInput label="Username" placeholder="admin" leftSection={<IconUser size={16} />} value={demoUsername} onChange={(event) => setDemoUsername(event.currentTarget.value)} autoComplete="username" required />
-                    <PasswordInput label="Password" placeholder="admin123" leftSection={<IconLock size={16} />} value={demoPassword} onChange={(event) => setDemoPassword(event.currentTarget.value)} autoComplete="current-password" required />
-                    <Button type="submit" loading={isLoggingIn} fullWidth variant="light">Masuk ke demo</Button>
-                    <Text size="xs" c="dimmed">Username: <b>admin</b> · Password: <b>admin123</b></Text>
-                  </Stack>
-                </Paper>
+              <Paper
+                component="form"
+                onSubmit={handleDemoLogin}
+                p="md"
+                radius="md"
+                style={{
+                  background: "rgba(15, 23, 42, 0.65)",
+                  border: "1px solid rgba(148, 163, 184, 0.22)",
+                }}
+              >
+                <Stack gap="sm">
+                  <div>
+                    <Text fw={700} size="sm" c="#f8fafc">
+                      Akses evaluator demo
+                    </Text>
+                    <Text size="xs" c="#94a3b8">
+                      Gunakan akun ini untuk mencoba data simulasi.
+                    </Text>
+                  </div>
+                  {demoError && (
+                    <Alert
+                      icon={<IconAlertCircle size={16} />}
+                      color="red"
+                      variant="light"
+                      p="xs"
+                    >
+                      {demoError}
+                    </Alert>
+                  )}
+                  <TextInput
+                    label="Username"
+                    placeholder="admin"
+                    leftSection={<IconUser size={16} />}
+                    value={demoUsername}
+                    onChange={(event) =>
+                      setDemoUsername(event.currentTarget.value)
+                    }
+                    autoComplete="username"
+                    required
+                    styles={{
+                      label: { color: "#cbd5e1" },
+                      input: {
+                        background: "rgba(15, 23, 42, 0.85)",
+                        color: "#f8fafc",
+                        borderColor: "rgba(148, 163, 184, 0.28)",
+                      },
+                    }}
+                  />
+                  <PasswordInput
+                    label="Password"
+                    placeholder="admin123"
+                    leftSection={<IconLock size={16} />}
+                    value={demoPassword}
+                    onChange={(event) =>
+                      setDemoPassword(event.currentTarget.value)
+                    }
+                    autoComplete="current-password"
+                    required
+                    styles={{
+                      label: { color: "#cbd5e1" },
+                      input: {
+                        background: "rgba(15, 23, 42, 0.85)",
+                        color: "#f8fafc",
+                        borderColor: "rgba(148, 163, 184, 0.28)",
+                      },
+                    }}
+                  />
+                  <Button
+                    type="submit"
+                    loading={isLoggingIn}
+                    fullWidth
+                    variant="gradient"
+                    gradient={{ from: "cyan", to: "blue", deg: 135 }}
+                  >
+                    Masuk ke demo
+                  </Button>
+                  <Text size="xs" c="#94a3b8">
+                    Username: <b>admin</b> · Password: <b>admin123</b>
+                  </Text>
+                </Stack>
+              </Paper>
             )}
 
-            <Text size="xs" c="dimmed" ta="left">
+            <Text size="xs" c="#94a3b8" ta="center">
               Akses aplikasi mengikuti hak akses akun Anda.
             </Text>
           </Stack>
         </Paper>
       </section>
 
-      <section className="login-art" aria-label="GOJAGS Risk visual">
-        <Image src="/assets/app_final_v2.png" alt="Tampilan GOJAGS Risk di desktop dan mobile" />
-      </section>
+      {/* Interactive Background Controls */}
+      <div className="login-hint" aria-hidden="true">
+        <IconSparkles size={13} color="#38bdf8" />
+        <span>Gerakkan kursor atau klik latar 3D untuk berinteraksi</span>
+      </div>
+
+      <div
+        className="login-hud"
+        role="group"
+        aria-label="Kontrol animasi latar"
+      >
+        {THEME_OPTIONS.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            className="login-hud-btn"
+            data-active={sceneTheme === option.id || undefined}
+            onClick={() => setSceneTheme(option.id)}
+          >
+            {option.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="login-hud-btn"
+          onClick={() => setPulseCount((c) => c + 1)}
+          title="Kirim gelombang energi 3D"
+        >
+          <IconWaveSine size={13} />
+          <span>Pulse</span>
+        </button>
+      </div>
     </main>
   );
 }
